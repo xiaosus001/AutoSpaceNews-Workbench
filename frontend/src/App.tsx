@@ -5,7 +5,6 @@ import {
   CheckSquare,
   ExternalLink,
   Image as ImageIcon,
-  Layers,
   Loader2,
   Search,
   Send,
@@ -54,9 +53,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('workbench')
-  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
-  )
+  const [studioOpen, setStudioOpen] = useState(false)
 
   const [status, setStatus] = useState<UpdateStatus | null>(null)
   const [bili, setBili] = useState<BiliAccount>({ logged_in: false })
@@ -77,10 +74,8 @@ export default function App() {
   const [launchSites, setLaunchSites] = useState<LaunchSite[]>([])
   const [drafts, setDrafts] = useState<DraftItem[]>([])
 
-  // Batch multi-select for Daily Digest
   const [checkedIds, setCheckedIds] = useState<string[]>([])
 
-  // Shared Bilibili Composer Studio state
   const [studioStories, setStudioStories] = useState<Story[]>([])
   const [studioNotam, setStudioNotam] = useState<NotamItem | null>(null)
   const [studioDraftId, setStudioDraftId] = useState('')
@@ -88,7 +83,6 @@ export default function App() {
   const [studioImages, setStudioImages] = useState<string[]>([])
   const [studioCandidates, setStudioCandidates] = useState<string[]>([])
 
-  // Modals & Toast
   const [biliModalOpen, setBiliModalOpen] = useState(false)
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
   const [costsModalOpen, setCostsModalOpen] = useState(false)
@@ -100,21 +94,9 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return
-    const t = window.setTimeout(() => setToast(null), 4200)
+    const t = window.setTimeout(() => setToast(null), 4000)
     return () => window.clearTimeout(t)
   }, [toast])
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
-    const meta = document.querySelector('meta[name="color-scheme"]')
-    if (meta) meta.setAttribute('content', next)
-    try {
-      localStorage.setItem('asn_theme', next)
-    } catch {}
-    api.saveSettings({ theme: next }).catch(() => {})
-  }
 
   const loadCoreMeta = useCallback(async () => {
     try {
@@ -148,20 +130,23 @@ export default function App() {
     } catch {}
   }, [])
 
-  const loadNewsAndFacets = useCallback(async (f: FilterState) => {
-    setLoadingNews(true)
-    try {
-      const [newsRes, facRes] = await Promise.all([api.getNews(f, 24), api.getFacets(f.channel)])
-      setStories(newsRes.items)
-      setTotalStories(newsRes.total)
-      setTotalPages(newsRes.total_pages)
-      setFacets(facRes)
-    } catch (e: any) {
-      showToast(e.message || '加载新闻失败', 'error')
-    } finally {
-      setLoadingNews(false)
-    }
-  }, [showToast])
+  const loadNewsAndFacets = useCallback(
+    async (f: FilterState) => {
+      setLoadingNews(true)
+      try {
+        const [newsRes, facRes] = await Promise.all([api.getNews(f, 24), api.getFacets(f.channel)])
+        setStories(newsRes.items)
+        setTotalStories(newsRes.total)
+        setTotalPages(newsRes.total_pages)
+        setFacets(facRes)
+      } catch (e: any) {
+        showToast(e.message || '加载新闻失败', 'error')
+      } finally {
+        setLoadingNews(false)
+      }
+    },
+    [showToast]
+  )
 
   useEffect(() => {
     loadCoreMeta()
@@ -173,7 +158,6 @@ export default function App() {
     loadNewsAndFacets(filters)
   }, [filters, loadNewsAndFacets])
 
-  // Poll status while running
   useEffect(() => {
     if (!status?.is_running) return
     const timer = window.setInterval(async () => {
@@ -185,18 +169,17 @@ export default function App() {
           loadCoreMeta()
           loadLaunches()
           loadNotams()
-          showToast(s.last_error ? `更新异常: ${s.last_error}` : s.last_update || '同步完成', s.last_error ? 'error' : 'success')
+          showToast(s.last_error ? `更新异常：${s.last_error}` : s.last_update || '同步完成', s.last_error ? 'error' : 'success')
         }
       } catch {}
     }, 2500)
     return () => window.clearInterval(timer)
   }, [status?.is_running, filters, loadNewsAndFacets, loadCoreMeta, loadLaunches, loadNotams, showToast])
 
-  // Debounce search input
   useEffect(() => {
     const t = window.setTimeout(() => {
       setFilters((prev) => (prev.search === searchDraft ? prev : { ...prev, search: searchDraft, page: 1 }))
-    }, 300)
+    }, 280)
     return () => window.clearTimeout(t)
   }, [searchDraft])
 
@@ -205,11 +188,9 @@ export default function App() {
       await api.triggerUpdate()
       const s = await api.getStatus()
       setStatus({ ...s, is_running: true })
-      showToast('已启动多源并发同步（资讯 + 发射日程 + NGA 航警）', 'info')
+      showToast('已启动多源并发同步', 'info')
     } catch (e: any) {
-      if (String(e.message).includes('密钥')) {
-        setSettingsModalOpen(true)
-      }
+      if (String(e.message).includes('密钥')) setSettingsModalOpen(true)
       showToast(e.message || '启动同步失败', 'error')
     }
   }
@@ -230,9 +211,7 @@ export default function App() {
     if (alsoSelect) {
       setStudioImages((prev) => {
         const next = [...prev]
-        for (const u of clean) {
-          if (!next.includes(u) && next.length < 9) next.push(u)
-        }
+        for (const u of clean) if (!next.includes(u) && next.length < 9) next.push(u)
         return next
       })
     }
@@ -251,6 +230,7 @@ export default function App() {
         .join(' / ')}\n#航天# #商业航天#`
     )
     setActiveTab('workbench')
+    setStudioOpen(true)
   }
 
   const loadBatchStoriesToStudio = () => {
@@ -268,7 +248,8 @@ export default function App() {
     setStudioCandidates(imgs)
     setStudioImages(imgs.slice(0, 9))
     setCheckedIds([])
-    showToast(`已载入 ${picked.length} 条新闻，点击右侧「AI 改写」即可生成航天日报`, 'success')
+    setStudioOpen(true)
+    showToast(`已载入 ${picked.length} 条新闻，点击「AI 改写」生成今日航天日报`, 'success')
   }
 
   const handleLoadLaunchToStudio = (ln: LaunchItem) => {
@@ -279,10 +260,10 @@ export default function App() {
     setStudioImages(imgs)
     const timeStr = ln.net ? new Date(ln.net).toLocaleString('zh-CN') : '待定'
     setStudioContent(
-      `【发射预告】${ln.name}\n\n🚀 发射商：${ln.provider}\n🕒 预计时间：${timeStr}\n📍 发射场：${ln.pad_name}（${ln.location_name}）\n🛰️ 目标轨道：${ln.orbit || '待公布'}\n\n${ln.mission_desc || ''}\n\n#火箭发射# #航天# #商业航天#`
+      `【发射预告】${ln.name}\n\n发射商：${ln.provider}\n预计时间：${timeStr}\n发射场：${ln.pad_name}（${ln.location_name}）\n目标轨道：${ln.orbit || '待公布'}\n\n${ln.mission_desc || ''}\n\n#火箭发射# #航天# #商业航天#`
     )
     setActiveTab('workbench')
-    showToast('已载入发射任务到 B站创作台，可继续用 AI 润色后发布', 'success')
+    setStudioOpen(true)
   }
 
   const handleSnapshotToStudio = (imgUrl: string, notam: NotamItem | null) => {
@@ -290,10 +271,11 @@ export default function App() {
     addUniqueImages([imgUrl], true)
     if (!studioContent.trim() && notam) {
       setStudioContent(
-        `【航警速报】${notam.title}\n\n📍 邻近发射场：${notam.nearest_site || '详见落区图'}\n🕒 有效窗口：${notam.valid_from || '见附图'} ${notam.valid_to ? `~ ${notam.valid_to}` : ''}\n\n已附上实时解析的落区禁航地图，欢迎评论区一起追踪本次任务！\n#航警# #火箭发射# #航天#`
+        `【航警速报】${notam.title}\n\n邻近发射场：${notam.nearest_site || '详见落区图'}\n有效窗口：${notam.valid_from || '见附图'} ${notam.valid_to ? `~ ${notam.valid_to}` : ''}\n\n已附上实时解析的落区禁航地图，欢迎评论区一起追踪本次任务。\n#航警# #火箭发射# #航天#`
       )
     }
     setActiveTab('workbench')
+    setStudioOpen(true)
   }
 
   const handleLoadDraft = (d: DraftItem) => {
@@ -302,6 +284,7 @@ export default function App() {
     setStudioImages(d.images || [])
     setStudioCandidates(d.images || [])
     setActiveTab('workbench')
+    setStudioOpen(true)
   }
 
   const handleBookmark = async (storyId: string) => {
@@ -333,14 +316,15 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden">
+    <div className="h-screen w-screen flex flex-col overflow-hidden stratosphere-canvas">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
         status={status}
         bili={bili}
-        theme={theme}
-        onToggleTheme={toggleTheme}
+        studioOpen={studioOpen}
+        studioItemCount={studioStories.length + (studioNotam ? 1 : 0)}
+        onToggleStudio={() => setStudioOpen((o) => !o)}
         onRefresh={handleRefresh}
         onCancel={handleCancel}
         onOpenBiliModal={() => setBiliModalOpen(true)}
@@ -350,9 +334,9 @@ export default function App() {
         notamCount={notams.length}
       />
 
-      {/* Main Workspace Area */}
+      {/* Workbench View: Spacious 2-column + Sliding Glass Studio Drawer */}
       {activeTab === 'workbench' && (
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex overflow-hidden relative">
           <FilterSidebar
             channels={channels}
             facets={facets}
@@ -364,295 +348,281 @@ export default function App() {
             }}
           />
 
-          {/* Center Stream */}
-          <main className="flex-1 flex flex-col overflow-hidden mc-grid-bg">
-            {/* Search & Sort Toolbar */}
-            <div
-              className="px-4 py-2.5 border-b flex items-center justify-between gap-3 shrink-0"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
-                  placeholder="搜索标题、摘要、SpaceX、长征、机构或来源..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs bg-transparent outline-none focus:border-sky-400"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                />
-              </div>
+          {/* Center Editorial Stream */}
+          <main
+            className={`flex-1 overflow-y-auto py-4 pr-5 pl-1 crisp-transition ${
+              studioOpen ? 'xl:pr-[480px]' : ''
+            }`}
+          >
+            <div className="max-w-[960px] mx-auto space-y-3.5">
+              {/* Search & Sort Glass Bar */}
+              <div className="glass-panel rounded-[16px] px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="search"
+                    value={searchDraft}
+                    onChange={(e) => setSearchDraft(e.target.value)}
+                    placeholder="搜索标题、摘要、SpaceX、长征、机构或来源..."
+                    className="w-full pl-9 pr-3 py-1.5 rounded-[10px] text-[14px] glass-input"
+                  />
+                </div>
 
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  共 {totalStories} 条
-                </span>
-                <div className="flex rounded-lg border p-0.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <button
-                    type="button"
-                    onClick={() => setFilters((f) => ({ ...f, sort: 'latest', page: 1 }))}
-                    className={`px-2 py-0.5 rounded text-[11px] ${
-                      filters.sort === 'latest' ? 'bg-sky-500/20 text-sky-400 font-medium' : ''
-                    }`}
-                  >
-                    最新
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilters((f) => ({ ...f, sort: 'sources', page: 1 }))}
-                    className={`px-2 py-0.5 rounded text-[11px] ${
-                      filters.sort === 'sources' ? 'bg-amber-500/20 text-amber-400 font-medium' : ''
-                    }`}
-                  >
-                    多源热度
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Batch Multi-Select Bar */}
-            {checkedIds.length > 0 && (
-              <div className="px-4 py-2 bg-sky-500/15 border-b border-sky-400/35 flex items-center justify-between text-xs">
-                <span className="text-sky-300 font-medium">
-                  已勾选 {checkedIds.length} 条新闻素材，可一键合并生成「今日航天日报」
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCheckedIds([])}
-                    className="px-2.5 py-1 rounded-md border border-sky-400/30 text-sky-300"
-                  >
-                    取消勾选
-                  </button>
-                  <button
-                    type="button"
-                    onClick={loadBatchStoriesToStudio}
-                    className="px-3 py-1 rounded-md bg-sky-500 text-slate-950 font-semibold flex items-center gap-1"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    合并载入创作台
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* News Cards List */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {loadingNews && stories.length === 0 ? (
-                <div className="py-20 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-sky-400" />
-                  正在加载情报流...
-                </div>
-              ) : stories.length === 0 ? (
-                <div className="py-20 text-center text-xs space-y-2" style={{ color: 'var(--text-muted)' }}>
-                  <div>当前筛选条件下暂无新闻</div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchDraft('')
-                      setFilters(DEFAULT_FILTERS)
-                    }}
-                    className="text-sky-400 hover:underline"
-                  >
-                    重置所有筛选条件
-                  </button>
-                </div>
-              ) : (
-                stories.map((s) => {
-                  const isChecked = checkedIds.includes(s.story_id)
-                  const inStudio = studioStories.some((x) => x.story_id === s.story_id)
-                  const imgCount = s.images?.length || (s.cover_image ? 1 : 0)
-                  const primaryUrl = s.sources?.[0]?.url || '#'
-                  return (
-                    <article
-                      key={s.story_id}
-                      className={`rounded-2xl border p-3.5 transition-all flex gap-3.5 ${
-                        inStudio
-                          ? 'border-pink-400/60 ring-1 ring-pink-400/25'
-                          : isChecked
-                          ? 'border-sky-400/60'
-                          : 'hover:border-sky-400/40'
+                <div className="flex items-center gap-3 text-[13px]">
+                  <span className="tabular-nums text-slate-600">共 {totalStories} 条</span>
+                  <div className="flex bg-slate-900/[0.04] p-0.5 rounded-[9px]">
+                    <button
+                      type="button"
+                      onClick={() => setFilters((f) => ({ ...f, sort: 'latest', page: 1 }))}
+                      className={`px-2.5 py-1 rounded-[7px] crisp-transition ${
+                        filters.sort === 'latest'
+                          ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
-                      style={{ backgroundColor: 'var(--bg-surface)', borderColor: inStudio || isChecked ? undefined : 'var(--border-subtle)' }}
                     >
-                      {/* Checkbox + Optional Cover Image */}
-                      <div className="flex flex-col items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => toggleCheck(s.story_id)}
-                          className="text-slate-400 hover:text-sky-400"
-                          title="勾选合并做航天日报"
+                      最新
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilters((f) => ({ ...f, sort: 'sources', page: 1 }))}
+                      className={`px-2.5 py-1 rounded-[7px] crisp-transition ${
+                        filters.sort === 'sources'
+                          ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      多源热度
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Select Batch Bar */}
+              {checkedIds.length > 0 && (
+                <div className="glass-elevated rounded-[14px] px-4 py-2.5 flex items-center justify-between text-[13px]">
+                  <span className="font-medium text-slate-800">
+                    已勾选 <span className="tabular-nums text-[#1D4ED8] font-semibold">{checkedIds.length}</span> 条新闻，可一键合并生成航天日报
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCheckedIds([])}
+                      className="px-3 py-1 rounded-[8px] text-slate-600 hover:bg-slate-900/5"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onClick={loadBatchStoriesToStudio}
+                      className="px-3.5 py-1.5 rounded-[9px] bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      合并载入创作台
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Single Frosted Glass Editorial Feed Sheet (Zero Card-in-Card Nesting) */}
+              <section className="glass-panel rounded-[20px] overflow-hidden">
+                {loadingNews && stories.length === 0 ? (
+                  <div className="py-24 text-center text-[14px] text-slate-600">
+                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2.5 text-[#1D4ED8]" />
+                    正在加载情报流...
+                  </div>
+                ) : stories.length === 0 ? (
+                  <div className="py-24 text-center text-[14px] text-slate-600 space-y-2">
+                    <div>当前筛选条件下暂无新闻</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchDraft('')
+                        setFilters(DEFAULT_FILTERS)
+                      }}
+                      className="text-[#1D4ED8] font-medium hover:underline"
+                    >
+                      重置所有筛选条件
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-900/10">
+                    {stories.map((s) => {
+                      const isChecked = checkedIds.includes(s.story_id)
+                      const inStudio = studioStories.some((x) => x.story_id === s.story_id)
+                      const imgCount = s.images?.length || (s.cover_image ? 1 : 0)
+                      const primaryUrl = s.sources?.[0]?.url || '#'
+                      const primarySrc = (s.sources || []).map((x) => x.source).slice(0, 2).join(' · ')
+                      const inlineTags = [
+                        ...(s.tags?.countries || []).slice(0, 1),
+                        ...(s.tags?.organizations || []).slice(0, 2),
+                        ...(s.tags?.domains || []).slice(0, 1),
+                      ]
+
+                      return (
+                        <article
+                          key={s.story_id}
+                          className={`px-6 py-5 flex gap-5 items-start crisp-transition ${
+                            inStudio ? 'bg-[#1D4ED8]/[0.04]' : 'hover:bg-white/45'
+                          }`}
                         >
-                          {isChecked ? <CheckSquare className="w-4 h-4 text-sky-400" /> : <Square className="w-4 h-4" />}
-                        </button>
-                        {s.cover_image ? (
-                          <div className="relative w-32 h-24 rounded-xl overflow-hidden bg-slate-900 border border-slate-700/40">
-                            <img
-                              src={mediaUrl(s.cover_image)}
-                              alt=""
-                              loading="lazy"
-                              className="w-full h-full object-cover"
-                            />
-                            {imgCount > 1 && (
-                              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] font-mono text-sky-300">
-                                {imgCount} 图
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleExtractCardImages(s)}
-                            disabled={extractingId === s.story_id}
-                            className="w-32 h-24 rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 text-[10px] hover:border-sky-400/50 hover:text-sky-400 transition-colors"
-                            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                            title="尝试抓取原文配图"
-                          >
-                            {extractingId === s.story_id ? (
-                              <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-                            ) : (
-                              <ImageIcon className="w-4 h-4 opacity-60" />
-                            )}
-                            <span>{extractingId === s.story_id ? '抓图中...' : '抓取原文图'}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Main Content */}
-                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <a
-                              href={primaryUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-sm font-semibold leading-snug hover:text-sky-400 transition-colors inline-flex items-center gap-1"
-                            >
-                              <span>{s.title_zh || s.title}</span>
-                              <ExternalLink className="w-3 h-3 opacity-45 shrink-0" />
-                            </a>
-                            {s.title_zh && s.title && s.title !== s.title_zh && (
-                              <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                {s.title}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {s.is_published && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-400/35 flex items-center gap-0.5">
-                                <CheckCircle2 className="w-3 h-3" /> 已发B站
-                              </span>
-                            )}
-                            {s.source_count > 1 && (
-                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-amber-500/15 text-amber-400 border border-amber-400/30 flex items-center gap-0.5">
-                                <Layers className="w-3 h-3" /> {s.source_count}源
-                              </span>
-                            )}
+                          {/* Checkbox + 3:2 Thumbnail */}
+                          <div className="flex items-start gap-2.5 shrink-0 pt-0.5">
                             <button
                               type="button"
-                              onClick={() => handleBookmark(s.story_id)}
-                              className={`p-1 rounded hover:bg-slate-500/15 ${
-                                s.is_bookmarked ? 'text-amber-400' : 'text-slate-400'
-                              }`}
-                              title="收藏素材"
+                              onClick={() => toggleCheck(s.story_id)}
+                              className="mt-1 text-slate-400 hover:text-[#1D4ED8] crisp-transition"
+                              aria-label="勾选合并航天日报"
                             >
-                              <Bookmark className={`w-4 h-4 ${s.is_bookmarked ? 'fill-current' : ''}`} />
+                              {isChecked ? (
+                                <CheckSquare className="w-4 h-4 text-[#1D4ED8]" />
+                              ) : (
+                                <Square className="w-4 h-4" />
+                              )}
                             </button>
-                          </div>
-                        </div>
 
-                        <p className="text-xs leading-relaxed line-clamp-3" style={{ color: 'var(--text-secondary)' }}>
-                          {s.summary}
-                        </p>
-
-                        {/* Tags + Meta Footer */}
-                        <div className="flex items-center justify-between gap-2 flex-wrap pt-1 mt-auto">
-                          <div className="flex items-center gap-1 flex-wrap text-[10px]">
-                            <span className="font-mono mr-1" style={{ color: 'var(--text-muted)' }}>
-                              {s.published_at?.slice(0, 16)}
-                            </span>
-                            {(s.tags?.countries || []).slice(0, 2).map((t) => (
+                            {s.cover_image ? (
+                              <div className="relative w-40 aspect-[3/2] rounded-[12px] overflow-hidden bg-slate-200/80 shadow-sm shrink-0">
+                                <img
+                                  src={mediaUrl(s.cover_image)}
+                                  alt=""
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                />
+                                {imgCount > 1 && (
+                                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-[6px] bg-slate-900/72 text-white text-[13px] tabular-nums leading-none">
+                                    {imgCount}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
                               <button
-                                key={'c' + t}
                                 type="button"
-                                onClick={() => setFilters((f) => ({ ...f, country: t, page: 1 }))}
-                                className="px-1.5 py-0.5 rounded bg-sky-500/12 text-sky-400 hover:bg-sky-500/25"
+                                onClick={() => handleExtractCardImages(s)}
+                                disabled={extractingId === s.story_id}
+                                className="w-40 aspect-[3/2] rounded-[12px] border border-dashed border-slate-900/15 bg-white/45 hover:bg-white/80 hover:border-[#1D4ED8]/40 flex flex-col items-center justify-center gap-1.5 text-[13px] text-slate-600 hover:text-[#1D4ED8] crisp-transition shrink-0"
                               >
-                                {t}
+                                {extractingId === s.story_id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" />
+                                ) : (
+                                  <ImageIcon className="w-4 h-4 opacity-70" />
+                                )}
+                                <span>{extractingId === s.story_id ? '抓图中' : '抓取原文图'}</span>
                               </button>
-                            ))}
-                            {(s.tags?.organizations || []).slice(0, 3).map((t) => (
-                              <button
-                                key={'o' + t}
-                                type="button"
-                                onClick={() => setFilters((f) => ({ ...f, org: t, page: 1 }))}
-                                className="px-1.5 py-0.5 rounded bg-violet-500/12 text-violet-400 hover:bg-violet-500/25"
-                              >
-                                {t}
-                              </button>
-                            ))}
-                            {(s.tags?.domains || []).slice(0, 2).map((t) => (
-                              <button
-                                key={'d' + t}
-                                type="button"
-                                onClick={() => setFilters((f) => ({ ...f, domain: t, page: 1 }))}
-                                className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/25"
-                              >
-                                {t}
-                              </button>
-                            ))}
-                            <span className="text-[10px] font-mono ml-1" style={{ color: 'var(--text-muted)' }}>
-                              · {(s.sources || []).map((x) => x.source).slice(0, 2).join(', ')}
-                            </span>
+                            )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => loadSingleStoryToStudio(s)}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-pink-500/15 text-pink-400 border border-pink-400/35 hover:bg-pink-500/25 flex items-center gap-1 shrink-0"
-                          >
-                            <Send className="w-3 h-3" />
-                            载入创作台
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })
-              )}
+                          {/* Editorial Text Column */}
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <a
+                                  href={primaryUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[17px] font-semibold leading-snug text-slate-900 hover:text-[#1D4ED8] crisp-transition inline-flex items-baseline gap-1.5"
+                                >
+                                  <span>{s.title_zh || s.title}</span>
+                                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0 translate-y-0.5" />
+                                </a>
+                                {s.title_zh && s.title && s.title !== s.title_zh && (
+                                  <div className="text-[13px] text-slate-500 truncate mt-0.5">{s.title}</div>
+                                )}
+                              </div>
 
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 py-3 text-xs">
-                  <button
-                    type="button"
-                    disabled={filters.page <= 1}
-                    onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
-                    className="px-3 py-1.5 rounded-lg border disabled:opacity-40"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    上一页
-                  </button>
-                  <span className="font-mono">
-                    {filters.page} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={filters.page >= totalPages}
-                    onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-                    className="px-3 py-1.5 rounded-lg border disabled:opacity-40"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    下一页
-                  </button>
-                </div>
-              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleBookmark(s.story_id)}
+                                  className={`p-1.5 rounded-[8px] crisp-transition ${
+                                    s.is_bookmarked
+                                      ? 'text-[#B45309] bg-amber-50'
+                                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-900/5'
+                                  }`}
+                                  aria-label="收藏"
+                                  title="收藏素材"
+                                >
+                                  <Bookmark className={`w-4 h-4 ${s.is_bookmarked ? 'fill-current' : ''}`} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => loadSingleStoryToStudio(s)}
+                                  className="px-3 py-1.5 rounded-[9px] text-[13px] font-medium bg-[#1D4ED8]/10 text-[#1D4ED8] hover:bg-[#1D4ED8] hover:text-white flex items-center gap-1.5 crisp-transition"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  创作
+                                </button>
+                              </div>
+                            </div>
+
+                            <p className="text-[14px] leading-relaxed text-slate-700 max-w-[65ch] line-clamp-3">
+                              {s.summary}
+                            </p>
+
+                            {/* Clean Single-Line Metadata (No Rainbow Pill Clutter) */}
+                            <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[13px] text-slate-500 pt-0.5">
+                              <span className="tabular-nums">{s.published_at?.slice(0, 16)}</span>
+                              {primarySrc && <span>· {primarySrc}</span>}
+                              {s.source_count > 1 && (
+                                <span className="tabular-nums font-medium text-[#B45309]">· {s.source_count} 个信源报道</span>
+                              )}
+                              {s.is_published && (
+                                <span className="inline-flex items-center gap-1 font-medium text-[#047857]">
+                                  · <CheckCircle2 className="w-3.5 h-3.5" /> 已发 B站
+                                </span>
+                              )}
+                              {inlineTags.length > 0 && (
+                                <span className="inline-flex items-center gap-1.5">
+                                  ·
+                                  {inlineTags.map((t) => (
+                                    <button
+                                      key={t}
+                                      type="button"
+                                      onClick={() => setSearchDraft(t)}
+                                      className="hover:text-[#1D4ED8] hover:underline"
+                                    >
+                                      #{t}
+                                    </button>
+                                  ))}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {totalPages > 1 && (
+                  <div className="px-6 py-4 border-t border-slate-900/10 flex items-center justify-center gap-3 text-[13px]">
+                    <button
+                      type="button"
+                      disabled={filters.page <= 1}
+                      onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
+                      className="px-3.5 py-1.5 rounded-[9px] bg-white/75 border border-slate-900/10 text-slate-700 disabled:opacity-40 hover:bg-white"
+                    >
+                      上一页
+                    </button>
+                    <span className="tabular-nums text-slate-600">
+                      {filters.page} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={filters.page >= totalPages}
+                      onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
+                      className="px-3.5 py-1.5 rounded-[9px] bg-white/75 border border-slate-900/10 text-slate-700 disabled:opacity-40 hover:bg-white"
+                    >
+                      下一页
+                    </button>
+                  </div>
+                )}
+              </section>
             </div>
           </main>
 
-          {/* Right Bilibili Studio */}
+          {/* Sliding Frosted-Glass Bilibili Studio Drawer */}
           <StudioPane
+            open={studioOpen}
             stories={studioStories}
             notamContext={studioNotam}
             draftId={studioDraftId}
@@ -660,6 +630,7 @@ export default function App() {
             selectedImages={studioImages}
             candidateImages={studioCandidates}
             bili={bili}
+            onClose={() => setStudioOpen(false)}
             onContentChange={setStudioContent}
             onSelectedImagesChange={setStudioImages}
             onAddCandidateImages={(imgs) => addUniqueImages(imgs, false)}
@@ -716,7 +687,7 @@ export default function App() {
         <DraftsView drafts={drafts} onReload={loadCoreMeta} onLoadDraft={handleLoadDraft} onToast={showToast} />
       )}
 
-      {/* Native <dialog> Modals */}
+      {/* Native <dialog> Frosted Glass Modals */}
       <BiliAuthModal
         open={biliModalOpen}
         account={bili}
@@ -732,15 +703,16 @@ export default function App() {
       />
       <CostsModal open={costsModalOpen} onClose={() => setCostsModalOpen(false)} />
 
-      {/* Toast */}
+      {/* Elevated Glass Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md ${
+          role="status"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-[12px] glass-elevated text-[13px] font-medium flex items-center gap-2 ${
             toast.type === 'error'
-              ? 'bg-rose-950/90 border-rose-500/50 text-rose-200'
+              ? 'text-[#BE123C]'
               : toast.type === 'success'
-              ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200'
-              : 'bg-slate-900/90 border-sky-400/45 text-sky-100'
+              ? 'text-[#047857]'
+              : 'text-slate-800'
           }`}
         >
           {toast.msg}

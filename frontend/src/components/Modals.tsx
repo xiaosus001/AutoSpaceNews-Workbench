@@ -3,9 +3,6 @@ import { CheckCircle2, KeyRound, Loader2, LogOut, QrCode, RefreshCw, X } from 'l
 import { api } from '../api'
 import type { AiConfig, BiliAccount } from '../types'
 
-/* ============================================================
- * Native <dialog> Wrapper (follows Modern Web Guidance)
- * ============================================================ */
 const NativeModal: React.FC<{
   open: boolean
   title: string
@@ -17,17 +14,14 @@ const NativeModal: React.FC<{
   useEffect(() => {
     const dlg = ref.current
     if (!dlg) return
-    if (open && !dlg.open) {
-      dlg.showModal()
-    } else if (!open && dlg.open) {
-      dlg.close()
-    }
+    if (open && !dlg.open) dlg.showModal()
+    else if (!open && dlg.open) dlg.close()
   }, [open])
 
   return (
     <dialog
       ref={ref}
-      className="mc-dialog"
+      className="glass-dialog"
       onCancel={(e) => {
         e.preventDefault()
         onClose()
@@ -36,26 +30,22 @@ const NativeModal: React.FC<{
         if (e.target === ref.current) onClose()
       }}
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-        <h1 className="text-sm font-semibold">{title}</h1>
+      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-900/10">
+        <h1 className="text-[16px] font-semibold text-slate-900">{title}</h1>
         <button
           type="button"
           onClick={onClose}
           aria-label="关闭弹窗"
-          className="p-1 rounded-md hover:bg-slate-500/15"
-          style={{ color: 'var(--text-secondary)' }}
+          className="p-1.5 rounded-[8px] text-slate-500 hover:text-slate-900 hover:bg-slate-900/5"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
-      <div className="p-5 max-h-[78vh] overflow-y-auto">{children}</div>
+      <div className="p-6 max-h-[78vh] overflow-y-auto">{children}</div>
     </dialog>
   )
 }
 
-/* ============================================================
- * Bilibili QR + Cookie Login Modal
- * ============================================================ */
 export const BiliAuthModal: React.FC<{
   open: boolean
   account: BiliAccount
@@ -87,9 +77,7 @@ export const BiliAuthModal: React.FC<{
   }
 
   useEffect(() => {
-    if (open && !account.logged_in && mode === 'qr') {
-      loadQr()
-    }
+    if (open && !account.logged_in && mode === 'qr') loadQr()
   }, [open, account.logged_in, mode])
 
   useEffect(() => {
@@ -106,9 +94,7 @@ export const BiliAuthModal: React.FC<{
         } else if (r.status === 'expired') {
           window.clearInterval(timer)
         }
-      } catch {
-        // ignore transient poll error
-      }
+      } catch {}
     }, 2200)
     return () => window.clearInterval(timer)
   }, [open, qrKey, account.logged_in, mode])
@@ -136,98 +122,100 @@ export const BiliAuthModal: React.FC<{
   }
 
   return (
-    <NativeModal open={open} title="哔哩哔哩账号绑定（图文动态直发）" onClose={onClose}>
+    <NativeModal open={open} title="哔哩哔哩账号绑定" onClose={onClose}>
       {account.logged_in ? (
         <div className="space-y-4">
-          <div className="flex items-center gap-3 p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10">
-            <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-sm font-semibold">{account.uname}</div>
-              <div className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
-                UID: {account.mid} · LV{account.level ?? '?'} · 登录凭证有效
+          <div className="flex items-center gap-3 p-4 rounded-[14px] bg-emerald-50/80 border border-emerald-200/70">
+            <CheckCircle2 className="w-6 h-6 text-[#047857] shrink-0" />
+            <div>
+              <div className="text-[15px] font-semibold text-slate-900">{account.uname}</div>
+              <div className="text-[13px] text-slate-600 tabular-nums">
+                UID {account.mid} · Lv{account.level ?? '?'} · 凭证有效
               </div>
             </div>
           </div>
-          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            凭据已通过本地混淆文件加密存储（仅用于本机直连 B站动态接口，不经过任何第三方服务器）。
+          <p className="text-[13px] text-slate-600 leading-relaxed">
+            凭据已使用 Windows DPAPI 系统级加密保存在本机，仅用于直连 B站动态接口。
           </p>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3 py-1.5 rounded-lg text-xs border border-rose-500/40 text-rose-400 hover:bg-rose-500/15 flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-[10px] text-[13px] font-medium text-[#BE123C] hover:bg-rose-50 flex items-center gap-1.5"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               解绑账号
             </button>
-            <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-lg text-xs bg-sky-500 text-slate-950 font-semibold">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-[10px] text-[13px] font-semibold bg-[#1D4ED8] text-white"
+            >
               完成
             </button>
           </div>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex bg-slate-900/[0.04] p-1 rounded-[10px] text-[13px]">
             <button
               type="button"
               onClick={() => setMode('qr')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                mode === 'qr' ? 'bg-pink-500/15 text-pink-400 border border-pink-400/35' : ''
+              className={`flex-1 py-1.5 rounded-[7px] font-medium flex items-center justify-center gap-1.5 ${
+                mode === 'qr' ? 'bg-white text-[#1D4ED8] shadow-sm' : 'text-slate-600'
               }`}
             >
-              <QrCode className="w-3.5 h-3.5" />
-              手机扫码登录（推荐）
+              <QrCode className="w-4 h-4" />
+              手机扫码登录
             </button>
             <button
               type="button"
               onClick={() => setMode('cookie')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                mode === 'cookie' ? 'bg-pink-500/15 text-pink-400 border border-pink-400/35' : ''
+              className={`flex-1 py-1.5 rounded-[7px] font-medium flex items-center justify-center gap-1.5 ${
+                mode === 'cookie' ? 'bg-white text-[#1D4ED8] shadow-sm' : 'text-slate-600'
               }`}
             >
-              <KeyRound className="w-3.5 h-3.5" />
+              <KeyRound className="w-4 h-4" />
               手动粘贴 Cookie
             </button>
           </div>
 
           {mode === 'qr' ? (
             <div className="flex flex-col items-center gap-3 py-2">
-              <div className="w-48 h-48 rounded-xl bg-white p-2 flex items-center justify-center border">
+              <div className="w-48 h-48 rounded-[16px] bg-white p-2.5 flex items-center justify-center border border-slate-900/10 shadow-sm">
                 {loadingQr ? (
-                  <Loader2 className="w-7 h-7 animate-spin text-slate-500" />
+                  <Loader2 className="w-7 h-7 animate-spin text-slate-400" />
                 ) : qrImg ? (
                   <img src={qrImg} alt="B站登录二维码" className="w-full h-full object-contain" />
                 ) : null}
               </div>
-              <div className="text-xs text-center font-medium text-sky-400">{qrStatus}</div>
+              <div className="text-[13px] font-medium text-[#1D4ED8]">{qrStatus}</div>
               <button
                 type="button"
                 onClick={loadQr}
-                className="text-xs flex items-center gap-1 hover:underline"
-                style={{ color: 'var(--text-secondary)' }}
+                className="text-[13px] text-slate-600 hover:text-slate-900 flex items-center gap-1"
               >
-                <RefreshCw className="w-3 h-3" /> 刷新二维码
+                <RefreshCw className="w-3.5 h-3.5" /> 刷新二维码
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                在浏览器打开 t.bilibili.com，按 F12 → Network 复制任意请求头中的 Cookie（必须包含 <code>SESSDATA</code> 与 <code>bili_jct</code>）：
+            <div className="space-y-3 text-[13px]">
+              <p className="text-slate-600">
+                在浏览器打开 t.bilibili.com，复制请求头中的 Cookie（需包含 SESSDATA 与 bili_jct）：
               </p>
               <textarea
                 rows={4}
                 value={cookieInput}
                 onChange={(e) => setCookieInput(e.target.value)}
                 placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; buvid3=xxx"
-                className="w-full rounded-lg border p-2.5 text-xs font-mono bg-transparent outline-none focus:border-sky-400"
-                style={{ borderColor: 'var(--border-subtle)' }}
+                className="w-full rounded-[10px] p-3 text-[13px] glass-input"
               />
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleCookieSubmit}
                   disabled={submitting}
-                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-pink-500 hover:bg-pink-400 text-white disabled:opacity-50"
+                  className="px-4 py-2 rounded-[10px] text-[13px] font-semibold bg-[#1D4ED8] hover:bg-[#1E40AF] text-white disabled:opacity-50"
                 >
                   {submitting ? '验证中...' : '验证并保存'}
                 </button>
@@ -240,9 +228,6 @@ export const BiliAuthModal: React.FC<{
   )
 }
 
-/* ============================================================
- * AI & System Settings Modal
- * ============================================================ */
 export const SettingsModal: React.FC<{
   open: boolean
   onClose: () => void
@@ -276,13 +261,10 @@ export const SettingsModal: React.FC<{
   const handleSave = async () => {
     setSaving(true)
     try {
-      await api.saveAiConfig({
-        ...cfg,
-        api_key: apiKey.trim() || undefined,
-      })
+      await api.saveAiConfig({ ...cfg, api_key: apiKey.trim() || undefined })
       await api.saveSettings({ interval })
       setApiKey('')
-      onToast('配置已保存并立即生效', 'success')
+      onToast('配置已保存', 'success')
       onSaved()
       onClose()
     } catch (e: any) {
@@ -293,115 +275,112 @@ export const SettingsModal: React.FC<{
   }
 
   return (
-    <NativeModal open={open} title="AI 模型引擎与系统设置" onClose={onClose}>
-      <div className="space-y-3.5 text-xs">
-        <div className="space-y-1">
-          <label className="font-medium">
-            API Key {cfg.has_key && <span className="text-emerald-400 font-normal">（已配置，留空保持不变）</span>}
+    <NativeModal open={open} title="AI 模型与系统设置" onClose={onClose}>
+      <div className="space-y-4 text-[13px]">
+        <div className="space-y-1.5">
+          <label className="font-medium text-slate-800 block">
+            API Key {cfg.has_key && <span className="text-[#047857] font-normal">（已加密存储，留空保持不变）</span>}
           </label>
           <input
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder={cfg.has_key ? '••••••••（输入新密钥可覆盖）' : 'sk-...'}
-            className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono outline-none focus:border-sky-400"
-            style={{ borderColor: 'var(--border-subtle)' }}
+            placeholder={cfg.has_key ? '••••••••' : 'sk-...'}
+            className="w-full px-3 py-2 rounded-[10px] glass-input"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="font-medium">OpenAI 兼容 Base URL</label>
+          <div className="space-y-1.5">
+            <label className="font-medium text-slate-800 block">Base URL</label>
             <input
               type="text"
               value={cfg.base_url}
               onChange={(e) => setCfg({ ...cfg, base_url: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono outline-none focus:border-sky-400"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="w-full px-3 py-2 rounded-[10px] glass-input"
             />
           </div>
-          <div className="space-y-1">
-            <label className="font-medium">模型名称</label>
+          <div className="space-y-1.5">
+            <label className="font-medium text-slate-800 block">模型名称</label>
             <input
               type="text"
               value={cfg.model}
               onChange={(e) => setCfg({ ...cfg, model: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono outline-none focus:border-sky-400"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="w-full px-3 py-2 rounded-[10px] glass-input"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <div className="space-y-1">
-            <label className="font-medium">AI 并发批数</label>
+          <div className="space-y-1.5">
+            <label className="font-medium text-slate-800 block">AI 并发数</label>
             <input
               type="number"
               min={1}
               max={10}
               value={cfg.concurrency}
               onChange={(e) => setCfg({ ...cfg, concurrency: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="w-full px-3 py-2 rounded-[10px] tabular-nums glass-input"
             />
           </div>
-          <div className="space-y-1">
-            <label className="font-medium">自动更新(分钟)</label>
+          <div className="space-y-1.5">
+            <label className="font-medium text-slate-800 block">刷新间隔(分)</label>
             <input
               type="number"
               min={10}
               max={1440}
               value={interval}
               onChange={(e) => setIntervalVal(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="w-full px-3 py-2 rounded-[10px] tabular-nums glass-input"
             />
           </div>
-          <div className="space-y-1">
-            <label className="font-medium">新闻保留(天)</label>
+          <div className="space-y-1.5">
+            <label className="font-medium text-slate-800 block">保留天数</label>
             <input
               type="number"
               min={1}
               max={90}
               value={cfg.max_days_to_keep}
               onChange={(e) => setCfg({ ...cfg, max_days_to_keep: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="w-full px-3 py-2 rounded-[10px] tabular-nums glass-input"
             />
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label className="font-medium">可选 HTTP 代理（留空则自动跟随系统代理）</label>
+        <div className="space-y-1.5">
+          <label className="font-medium text-slate-800 block">可选 HTTP 代理（留空自动跟随系统代理）</label>
           <input
             type="text"
             value={cfg.http_proxy}
             onChange={(e) => setCfg({ ...cfg, http_proxy: e.target.value })}
-            placeholder="例如 http://127.0.0.1:7890"
-            className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono outline-none focus:border-sky-400"
-            style={{ borderColor: 'var(--border-subtle)' }}
+            placeholder="例如 http://127.0.0.1:7897"
+            className="w-full px-3 py-2 rounded-[10px] glass-input"
           />
         </div>
 
-        <label className="flex items-center gap-2 cursor-pointer pt-1">
+        <label className="flex items-center gap-2 cursor-pointer text-slate-700">
           <input
             type="checkbox"
             checked={cfg.fetch_images}
             onChange={(e) => setCfg({ ...cfg, fetch_images: e.target.checked })}
-            className="accent-sky-400"
+            className="accent-[#1D4ED8] w-4 h-4"
           />
-          <span>刷新时自动补抓缺失封面的原文配图（og:image）</span>
+          <span>刷新时自动补抓缺失封面的原文配图</span>
         </label>
 
-        <div className="flex justify-end gap-2 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-lg border" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/10">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-[10px] bg-white/80 border border-slate-900/12 text-slate-700 font-medium"
+          >
             取消
           </button>
           <button
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold disabled:opacity-50"
+            className="px-4 py-2 rounded-[10px] bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold disabled:opacity-50"
           >
             {saving ? '保存中...' : '保存配置'}
           </button>
@@ -411,9 +390,6 @@ export const SettingsModal: React.FC<{
   )
 }
 
-/* ============================================================
- * Token Cost Stats Modal
- * ============================================================ */
 export const CostsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const [data, setData] = useState<any>(null)
   useEffect(() => {
@@ -423,43 +399,43 @@ export const CostsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ o
   return (
     <NativeModal open={open} title="AI Token 用量与费用统计" onClose={onClose}>
       {!data ? (
-        <div className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          加载中...
-        </div>
+        <div className="py-10 text-center text-[13px] text-slate-500">加载中...</div>
       ) : (
-        <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
-              <div style={{ color: 'var(--text-muted)' }}>累计费用</div>
-              <div className="text-lg font-mono font-bold text-sky-400 mt-0.5">¥{Number(data.total_cost || 0).toFixed(4)}</div>
+        <div className="space-y-5 text-[13px]">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-3.5 rounded-[14px] bg-white/75 border border-white">
+              <div className="text-slate-500">累计费用</div>
+              <div className="text-[19px] font-semibold tabular-nums text-[#1D4ED8] mt-1">
+                ¥{Number(data.total_cost || 0).toFixed(4)}
+              </div>
             </div>
-            <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
-              <div style={{ color: 'var(--text-muted)' }}>总 Tokens</div>
-              <div className="text-lg font-mono font-bold mt-0.5">
+            <div className="p-3.5 rounded-[14px] bg-white/75 border border-white">
+              <div className="text-slate-500">总 Tokens</div>
+              <div className="text-[19px] font-semibold tabular-nums text-slate-900 mt-1">
                 {(((data.total_input_tokens || 0) + (data.total_output_tokens || 0)) / 1000).toFixed(1)}k
               </div>
             </div>
-            <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
-              <div style={{ color: 'var(--text-muted)' }}>刷新次数</div>
-              <div className="text-lg font-mono font-bold text-emerald-400 mt-0.5">{data.refresh_count || 0}</div>
+            <div className="p-3.5 rounded-[14px] bg-white/75 border border-white">
+              <div className="text-slate-500">刷新次数</div>
+              <div className="text-[19px] font-semibold tabular-nums text-[#047857] mt-1">
+                {data.refresh_count || 0}
+              </div>
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="font-semibold">最近调用记录</div>
-            <div className="max-h-56 overflow-y-auto space-y-1">
+          <div className="space-y-2">
+            <div className="font-semibold text-slate-800">最近调用记录</div>
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-900/8">
               {(data.history || [])
                 .slice()
                 .reverse()
                 .slice(0, 15)
                 .map((h: any, i: number) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-mono text-[11px]"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <span className="truncate">{h.time || h.timestamp} · {h.operation_type || 'refresh'}</span>
-                    <span className="text-sky-400">
+                  <div key={i} className="flex items-center justify-between py-2 tabular-nums">
+                    <span className="text-slate-600 truncate">
+                      {h.time || h.timestamp} · {h.operation_type || 'refresh'}
+                    </span>
+                    <span className="text-slate-900 font-medium ml-3 shrink-0">
                       {((h.input_tokens || 0) + (h.output_tokens || 0)).toLocaleString()} tok · ¥{Number(h.cost || 0).toFixed(4)}
                     </span>
                   </div>

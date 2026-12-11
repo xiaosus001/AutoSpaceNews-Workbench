@@ -1,11 +1,8 @@
 import React, { useState } from 'react'
 import {
   Bookmark,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
-  Filter,
   Flame,
   Image as ImageIcon,
   RotateCcw,
@@ -20,7 +17,7 @@ interface Props {
   onReset: () => void
 }
 
-const FacetSection: React.FC<{
+const FacetGroup: React.FC<{
   title: string
   items: FacetItem[]
   selected: string
@@ -31,18 +28,17 @@ const FacetSection: React.FC<{
   if (!items || items.length === 0) return null
 
   return (
-    <div className="border-t pt-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+    <div className="pt-3 border-t border-slate-900/10">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider mb-1.5"
-        style={{ color: 'var(--text-muted)' }}
+        className="w-full flex items-center justify-between text-[13px] font-semibold text-slate-700 mb-1.5"
       >
         <span>{title}</span>
-        {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        {open ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
       </button>
       {open && (
-        <div className="space-y-0.5 max-h-44 overflow-y-auto pr-1">
+        <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
           {items.map((it) => {
             const active = selected === it.name
             return (
@@ -50,13 +46,14 @@ const FacetSection: React.FC<{
                 key={it.name}
                 type="button"
                 onClick={() => onSelect(active ? '' : it.name)}
-                className={`w-full flex items-center justify-between px-2 py-1 rounded-md text-xs transition-colors ${
-                  active ? 'bg-sky-500/18 text-sky-400 font-medium' : 'hover:bg-slate-500/10'
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+                  active
+                    ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold'
+                    : 'text-slate-700 hover:bg-white/60'
                 }`}
-                style={active ? undefined : { color: 'var(--text-secondary)' }}
               >
                 <span className="truncate text-left">{it.name}</span>
-                <span className="text-[10px] font-mono opacity-75 ml-2 shrink-0">{it.count}</span>
+                <span className="tabular-nums text-[13px] text-slate-500 ml-2 shrink-0">{it.count}</span>
               </button>
             )
           })}
@@ -80,44 +77,36 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
   )
 
   return (
-    <aside
-      className="w-60 shrink-0 border-r h-full overflow-y-auto p-3 flex flex-col gap-3 select-none"
-      style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <Filter className="w-3.5 h-3.5 text-sky-400" />
-          <span>多维情报筛选</span>
+    <aside className="w-64 shrink-0 h-full overflow-y-auto p-4 select-none">
+      <div className="glass-panel rounded-[18px] p-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14px] font-semibold text-slate-900">筛选视图</h2>
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="text-[13px] font-medium text-[#1D4ED8] hover:underline flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              重置
+            </button>
+          )}
         </div>
-        {hasActiveFilter && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="text-[11px] text-sky-400 hover:underline flex items-center gap-1"
-          >
-            <RotateCcw className="w-3 h-3" />
-            重置
-          </button>
-        )}
-      </div>
 
-      {/* Channels */}
-      <div className="space-y-1">
-        <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          内容频道
-        </div>
-        <div className="flex flex-wrap gap-1">
+        {/* Channels */}
+        <div className="space-y-1">
+          <div className="text-[13px] font-medium text-slate-500 mb-1">频道</div>
           <button
             type="button"
             onClick={() => onChange({ channel: 'all', page: 1 })}
-            className={`px-2 py-1 rounded-md text-xs border transition-colors ${
-              filters.channel === 'all' || !filters.channel
-                ? 'bg-sky-500/15 border-sky-400/40 text-sky-400 font-medium'
-                : 'border-transparent hover:bg-slate-500/10'
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+              !filters.channel || filters.channel === 'all'
+                ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold'
+                : 'text-slate-700 hover:bg-white/60'
             }`}
-            style={filters.channel === 'all' || !filters.channel ? undefined : { color: 'var(--text-secondary)' }}
           >
-            全部
+            <span>全部频道</span>
+            <span className="tabular-nums text-slate-500">{facets?.total ?? 0}</span>
           </button>
           {channels.map((c) => {
             const active = filters.channel === c.id
@@ -126,118 +115,96 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
                 key={c.id}
                 type="button"
                 onClick={() => onChange({ channel: c.id, page: 1 })}
-                className={`px-2 py-1 rounded-md text-xs border transition-colors flex items-center gap-1 ${
-                  active
-                    ? 'bg-sky-500/15 border-sky-400/40 text-sky-400 font-medium'
-                    : 'border-transparent hover:bg-slate-500/10'
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+                  active ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
                 }`}
-                style={active ? undefined : { color: 'var(--text-secondary)' }}
               >
-                <span>{c.name}</span>
+                <span className="truncate">{c.name}</span>
                 {typeof c.story_count === 'number' && (
-                  <span className="text-[10px] font-mono opacity-70">{c.story_count}</span>
+                  <span className="tabular-nums text-slate-500">{c.story_count}</span>
                 )}
               </button>
             )
           })}
         </div>
-      </div>
 
-      {/* Time Range */}
-      <div className="border-t pt-2.5 space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          <Clock className="w-3 h-3" />
-          时间窗口
+        {/* Time range */}
+        <div className="pt-3 border-t border-slate-900/10 space-y-2">
+          <div className="text-[13px] font-medium text-slate-500">时间范围</div>
+          <div className="grid grid-cols-4 gap-1 bg-slate-900/[0.04] p-1 rounded-[10px]">
+            {(
+              [
+                ['24h', '24h'],
+                ['3d', '3天'],
+                ['7d', '7天'],
+                ['all', '全部'],
+              ] as const
+            ).map(([val, label]) => {
+              const active = filters.time_range === val
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => onChange({ time_range: val, page: 1 })}
+                  className={`py-1 rounded-[7px] text-[13px] tabular-nums crisp-transition ${
+                    active ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
-        <div className="grid grid-cols-4 gap-1">
-          {(
-            [
-              ['24h', '24h'],
-              ['3d', '3天'],
-              ['7d', '7天'],
-              ['all', '全部'],
-            ] as const
-          ).map(([val, label]) => {
-            const active = filters.time_range === val
-            return (
-              <button
-                key={val}
-                type="button"
-                onClick={() => onChange({ time_range: val, page: 1 })}
-                className={`py-1 rounded-md text-[11px] font-mono border transition-colors ${
-                  active
-                    ? 'bg-sky-500/15 border-sky-400/40 text-sky-400 font-semibold'
-                    : 'border-transparent hover:bg-slate-500/10'
-                }`}
-                style={active ? undefined : { color: 'var(--text-secondary)' }}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
 
-      {/* Quick Switches */}
-      <div className="border-t pt-2.5 space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          快捷过滤
-        </div>
-        <div className="space-y-1">
+        {/* Quick conditions */}
+        <div className="pt-3 border-t border-slate-900/10 space-y-1">
+          <div className="text-[13px] font-medium text-slate-500 mb-1">快捷条件</div>
           <button
             type="button"
             onClick={() => onChange({ has_image: !filters.has_image, page: 1 })}
-            className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-xs border transition-colors ${
-              filters.has_image
-                ? 'bg-sky-500/15 border-sky-400/35 text-sky-400'
-                : 'border-transparent hover:bg-slate-500/10'
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+              filters.has_image ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
             }`}
-            style={filters.has_image ? undefined : { color: 'var(--text-secondary)' }}
           >
-            <span className="flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5" /> 仅看带配图
+            <span className="flex items-center gap-2">
+              <ImageIcon className="w-4 h-4" /> 仅看带配图
             </span>
-            <span className="text-[10px] font-mono opacity-75">{facets?.with_images ?? 0}</span>
+            <span className="tabular-nums text-slate-500">{facets?.with_images ?? 0}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onChange({ only_multi_source: !filters.only_multi_source, page: 1 })}
-            className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-xs border transition-colors ${
-              filters.only_multi_source
-                ? 'bg-amber-500/15 border-amber-400/35 text-amber-400'
-                : 'border-transparent hover:bg-slate-500/10'
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+              filters.only_multi_source ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
             }`}
-            style={filters.only_multi_source ? undefined : { color: 'var(--text-secondary)' }}
           >
-            <span className="flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5" /> 多源热点 (≥2)
+            <span className="flex items-center gap-2">
+              <Flame className="w-4 h-4" /> 多源热点
             </span>
-            <span className="text-[10px] font-mono opacity-75">{facets?.multi_source ?? 0}</span>
+            <span className="tabular-nums text-slate-500">{facets?.multi_source ?? 0}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onChange({ bookmarked_only: !filters.bookmarked_only, page: 1 })}
-            className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-xs border transition-colors ${
-              filters.bookmarked_only
-                ? 'bg-amber-500/15 border-amber-400/35 text-amber-400'
-                : 'border-transparent hover:bg-slate-500/10'
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+              filters.bookmarked_only ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
             }`}
-            style={filters.bookmarked_only ? undefined : { color: 'var(--text-secondary)' }}
           >
-            <span className="flex items-center gap-1.5">
-              <Bookmark className="w-3.5 h-3.5" /> 已收藏素材
+            <span className="flex items-center gap-2">
+              <Bookmark className="w-4 h-4" /> 已收藏
             </span>
-            <span className="text-[10px] font-mono opacity-75">{facets?.bookmarked ?? 0}</span>
+            <span className="tabular-nums text-slate-500">{facets?.bookmarked ?? 0}</span>
           </button>
 
-          <div className="grid grid-cols-3 gap-1 pt-1">
+          <div className="grid grid-cols-3 gap-1 bg-slate-900/[0.04] p-1 rounded-[10px] mt-2">
             {(
               [
-                ['all', '全部状态'],
-                ['unpublished', '未发布'],
-                ['published', '已发B站'],
+                ['all', '全部'],
+                ['unpublished', '未发'],
+                ['published', '已发'],
               ] as const
             ).map(([val, lbl]) => {
               const active = filters.publish_state === val
@@ -246,51 +213,47 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
                   key={val}
                   type="button"
                   onClick={() => onChange({ publish_state: val, page: 1 })}
-                  className={`py-1 rounded-md text-[11px] border transition-colors ${
-                    active
-                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400 font-medium'
-                      : 'border-transparent hover:bg-slate-500/10'
+                  className={`py-1 rounded-[7px] text-[13px] crisp-transition ${
+                    active ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
-                  style={active ? undefined : { color: 'var(--text-secondary)' }}
                 >
-                  {val === 'published' && <CheckCircle2 className="w-3 h-3 inline mr-0.5" />}
                   {lbl}
                 </button>
               )
             })}
           </div>
         </div>
-      </div>
 
-      {/* Facet Lists */}
-      <FacetSection
-        title="国家 / 地区"
-        items={facets?.countries || []}
-        selected={filters.country}
-        onSelect={(country) => onChange({ country, page: 1 })}
-        defaultOpen={true}
-      />
-      <FacetSection
-        title="机构 / 航天企业"
-        items={facets?.organizations || []}
-        selected={filters.org}
-        onSelect={(org) => onChange({ org, page: 1 })}
-        defaultOpen={true}
-      />
-      <FacetSection
-        title="细分领域"
-        items={facets?.domains || []}
-        selected={filters.domain}
-        onSelect={(domain) => onChange({ domain, page: 1 })}
-        defaultOpen={false}
-      />
-      <FacetSection
-        title="信息源"
-        items={facets?.sources || []}
-        selected={filters.source}
-        onSelect={(source) => onChange({ source, page: 1 })}
-        defaultOpen={false}
-      />
+        {/* Facets */}
+        <FacetGroup
+          title="国家与地区"
+          items={facets?.countries || []}
+          selected={filters.country}
+          onSelect={(country) => onChange({ country, page: 1 })}
+          defaultOpen={true}
+        />
+        <FacetGroup
+          title="机构与企业"
+          items={facets?.organizations || []}
+          selected={filters.org}
+          onSelect={(org) => onChange({ org, page: 1 })}
+          defaultOpen={true}
+        />
+        <FacetGroup
+          title="细分领域"
+          items={facets?.domains || []}
+          selected={filters.domain}
+          onSelect={(domain) => onChange({ domain, page: 1 })}
+          defaultOpen={false}
+        />
+        <FacetGroup
+          title="信息源"
+          items={facets?.sources || []}
+          selected={filters.source}
+          onSelect={(source) => onChange({ source, page: 1 })}
+          defaultOpen={false}
+        />
+      </div>
     </aside>
   )
 }
