@@ -1,0 +1,180 @@
+import type {
+  AiConfig,
+  BiliAccount,
+  Channel,
+  DraftItem,
+  FacetsData,
+  FilterState,
+  LaunchItem,
+  LaunchSite,
+  NotamItem,
+  SourceItem,
+  Story,
+  UpdateStatus,
+} from './types'
+
+async function req<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: options?.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+    ...options,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message || data.error || `HTTP ${res.status}`)
+  }
+  return data as T
+}
+
+export function mediaUrl(raw: string): string {
+  if (!raw) return ''
+  if (raw.startsWith('/api/media/') || raw.startsWith('data:')) return raw
+  return `/api/media/proxy?url=${encodeURIComponent(raw)}`
+}
+
+export const api = {
+  getStatus: () => req<UpdateStatus>('/api/status'),
+  triggerUpdate: () => req<{ message: string; status: string }>('/api/update', { method: 'POST' }),
+  cancelUpdate: () => req<{ message: string; ok: boolean }>('/api/cancel', { method: 'POST' }),
+  forceDedup: (re_filter = false) =>
+    req<{ message: string; remaining: number }>('/api/dedup', {
+      method: 'POST',
+      body: JSON.stringify({ re_filter }),
+    }),
+
+  getNews: (f: FilterState, pageSize = 24) => {
+    const p = new URLSearchParams({
+      page: String(f.page),
+      page_size: String(pageSize),
+      channel: f.channel,
+      search: f.search,
+      country: f.country,
+      org: f.org,
+      domain: f.domain,
+      source: f.source,
+      time_range: f.time_range,
+      has_image: String(f.has_image),
+      only_multi_source: String(f.only_multi_source),
+      publish_state: f.publish_state,
+      bookmarked_only: String(f.bookmarked_only),
+      sort: f.sort,
+    })
+    return req<{ items: Story[]; total: number; page: number; page_size: number; total_pages: number }>(
+      `/api/news?${p.toString()}`
+    )
+  },
+
+  getFacets: (channel: string) => req<FacetsData>(`/api/facets?channel=${encodeURIComponent(channel)}`),
+
+  toggleBookmark: (storyId: string) =>
+    req<{ ok: boolean; is_bookmarked: boolean }>(`/api/stories/${encodeURIComponent(storyId)}/bookmark`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  extractStoryImages: (storyId: string) =>
+    req<{ ok: boolean; images: string[] }>(`/api/stories/${encodeURIComponent(storyId)}/extract-images`, {
+      method: 'POST',
+    }),
+
+  getChannels: () => req<{ channels: Channel[] }>('/api/channels'),
+  saveChannel: (ch: Partial<Channel>) =>
+    req<{ ok: boolean; channel: Channel }>('/api/channels', {
+      method: 'POST',
+      body: JSON.stringify(ch),
+    }),
+  deleteChannel: (id: string) =>
+    req<{ ok: boolean }>(`/api/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getSources: (channel = '') =>
+    req<{ sources: SourceItem[] }>(`/api/sources${channel ? `?channel=${encodeURIComponent(channel)}` : ''}`),
+  saveSource: (src: Partial<SourceItem>) =>
+    req<{ ok: boolean; source: SourceItem }>('/api/sources', {
+      method: 'POST',
+      body: JSON.stringify(src),
+    }),
+  deleteSource: (id: string) =>
+    req<{ ok: boolean }>(`/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testSource: (url: string) =>
+    req<{ ok: boolean; message: string; count: number; feed_title?: string; sample_title?: string }>(
+      '/api/sources/test',
+      { method: 'POST', body: JSON.stringify({ url }) }
+    ),
+
+  getLaunches: () => req<{ launches: LaunchItem[] }>('/api/launches'),
+  refreshLaunches: () => req<{ ok: boolean; count: number; launches: LaunchItem[] }>('/api/launches/refresh', { method: 'POST' }),
+
+  getNotams: () => req<{ notams: NotamItem[]; launch_sites: LaunchSite[] }>('/api/notams'),
+  refreshNotams: () => req<{ ok: boolean; fetched: number; notams: NotamItem[] }>('/api/notams/refresh', { method: 'POST' }),
+  parseNotam: (payload: { raw_text: string; title?: string; code?: string; region?: string }) =>
+    req<{ ok: boolean; notam: NotamItem }>('/api/notams/parse', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteNotam: (id: string) => req<{ ok: boolean }>(`/api/notams/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  uploadImage: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return req<{ ok: boolean; url: string; filename: string }>('/api/media/upload', {
+      method: 'POST',
+      body: fd,
+    })
+  },
+  saveMapSnapshot: (dataUrl: string) =>
+    req<{ ok: boolean; url: string; filename: string }>('/api/media/snapshot', {
+      method: 'POST',
+      body: JSON.stringify({ data_url: dataUrl }),
+    }),
+
+  aiRewrite: (payload: { story_ids: string[]; style: string; custom_instruction?: string; notam_id?: string }) =>
+    req<{ ok: boolean; content: string; usage: { input_tokens: number; output_tokens: number } }>('/api/ai/rewrite', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getDrafts: (status = 'all') => req<{ drafts: DraftItem[] }>(`/api/drafts?status=${encodeURIComponent(status)}`),
+  saveDraft: (draft: Partial<DraftItem>) =>
+    req<{ ok: boolean; draft: DraftItem }>('/api/drafts', {
+      method: 'POST',
+      body: JSON.stringify(draft),
+    }),
+  deleteDraft: (id: string) => req<{ ok: boolean }>(`/api/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getBiliStatus: () => req<BiliAccount>('/api/bilibili/status'),
+  generateBiliQr: () =>
+    req<{ ok: boolean; qrcode_key: string; qr_data_url: string; login_url: string }>('/api/bilibili/qr/generate', {
+      method: 'POST',
+    }),
+  pollBiliQr: (key: string) =>
+    req<{ status: string; message: string; account?: BiliAccount }>(
+      `/api/bilibili/qr/poll?qrcode_key=${encodeURIComponent(key)}`
+    ),
+  loginBiliCookie: (cookie: string) =>
+    req<{ ok: boolean; message: string; account?: BiliAccount }>('/api/bilibili/cookie', {
+      method: 'POST',
+      body: JSON.stringify({ cookie }),
+    }),
+  logoutBili: () => req<{ ok: boolean; message: string }>('/api/bilibili/logout', { method: 'POST' }),
+  publishBili: (payload: {
+    content: string
+    images: string[]
+    story_ids: string[]
+    draft_id?: string
+    title?: string
+  }) =>
+    req<{ ok: boolean; dynamic_id: string; publish_url: string; uploaded_count: number; draft: DraftItem }>(
+      '/api/bilibili/publish',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  getAiConfig: () => req<AiConfig>('/api/ai-config'),
+  saveAiConfig: (cfg: Partial<AiConfig> & { api_key?: string }) =>
+    req<{ ok: boolean; config: AiConfig }>('/api/ai-config', {
+      method: 'POST',
+      body: JSON.stringify(cfg),
+    }),
+  getSettings: () => req<{ theme: string; interval: number }>('/api/settings'),
+  saveSettings: (s: { theme?: string; interval?: number }) =>
+    req<{ ok: boolean }>('/api/settings', { method: 'POST', body: JSON.stringify(s) }),
+  getCosts: () => req<any>('/api/costs'),
+}

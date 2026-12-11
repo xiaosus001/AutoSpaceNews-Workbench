@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# PyInstaller 构建产物
+build/
+dist/
+*.spec
+*.manifest
+
+# 运行期私有数据（含 API 与 B站密钥，绝不能提交）
+.asn_key
+.asn_bili_cred
+asn.log
+data/
+
+# 前端依赖
+frontend/node_modules/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
