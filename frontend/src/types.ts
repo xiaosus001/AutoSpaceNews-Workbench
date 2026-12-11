@@ -115,7 +115,7 @@ export interface LaunchSite {
 
 export interface NotamItem {
   id: string
-  source_type: 'nga_msi' | 'faa_notam' | 'manual'
+  source_type: 'nga_msi' | 'faa_notam' | 'china_fir' | 'manual'
   code: string
   title: string
   raw_text: string
@@ -128,6 +128,22 @@ export interface NotamItem {
   center_lon: number | null
   nearest_site: string
   created_at: string
+}
+
+export interface LiveStation {
+  norad_id: number
+  name: string
+  lat: number
+  lon: number
+  alt_km: number
+  track: [number, number][]
+}
+
+export interface RsshubPreset {
+  name: string
+  path: string
+  category: string
+  lang: string
 }
 
 export interface DraftItem {
@@ -166,6 +182,10 @@ export interface UpdateStatus {
   total_stories: number
   has_key: boolean
   bili_logged_in: boolean
+  is_offpeak?: boolean
+  schedule_mode?: 'daily_twice' | 'interval'
+  daily_times?: string[]
+  next_run?: string
 }
 
 export interface AiConfig {
@@ -176,7 +196,14 @@ export interface AiConfig {
   http_proxy: string
   fetch_images: boolean
   max_days_to_keep: number
+  schedule_mode: 'daily_twice' | 'interval'
+  daily_times: string[]
+  token_saver: boolean
+  zh_direct_pass: boolean
+  rsshub_base: string
   has_key: boolean
+  autorouter_email?: string
+  has_autorouter?: boolean
 }
 
 export interface FilterState {
@@ -196,3 +223,4 @@ export interface FilterState {
 }
 
 export type ActiveTab = 'workbench' | 'launches' | 'notams' | 'sources' | 'drafts'
+export type LayoutPreset = 'terminal' | 'focus' | 'compose'

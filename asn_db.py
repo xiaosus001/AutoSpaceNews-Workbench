@@ -185,7 +185,9 @@ def init_db():
                 ),
             )
 
-        # Seed default sources if missing
+        # Clean deprecated dead sources & seed all verified default sources
+        for dead_id in getattr(config, "DEPRECATED_SOURCE_IDS", []):
+            conn.execute("DELETE FROM sources WHERE id = ?", (dead_id,))
         for src in config.DEFAULT_SOURCES:
             conn.execute(
                 """

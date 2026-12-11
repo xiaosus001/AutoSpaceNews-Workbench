@@ -7,7 +7,9 @@ import type {
   FilterState,
   LaunchItem,
   LaunchSite,
+  LiveStation,
   NotamItem,
+  RsshubPreset,
   SourceItem,
   Story,
   UpdateStatus,
@@ -41,7 +43,7 @@ export const api = {
       body: JSON.stringify({ re_filter }),
     }),
 
-  getNews: (f: FilterState, pageSize = 24) => {
+  getNews: (f: FilterState, pageSize = 30) => {
     const p = new URLSearchParams({
       page: String(f.page),
       page_size: String(pageSize),
@@ -78,20 +80,14 @@ export const api = {
 
   getChannels: () => req<{ channels: Channel[] }>('/api/channels'),
   saveChannel: (ch: Partial<Channel>) =>
-    req<{ ok: boolean; channel: Channel }>('/api/channels', {
-      method: 'POST',
-      body: JSON.stringify(ch),
-    }),
+    req<{ ok: boolean; channel: Channel }>('/api/channels', { method: 'POST', body: JSON.stringify(ch) }),
   deleteChannel: (id: string) =>
     req<{ ok: boolean }>(`/api/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getSources: (channel = '') =>
     req<{ sources: SourceItem[] }>(`/api/sources${channel ? `?channel=${encodeURIComponent(channel)}` : ''}`),
   saveSource: (src: Partial<SourceItem>) =>
-    req<{ ok: boolean; source: SourceItem }>('/api/sources', {
-      method: 'POST',
-      body: JSON.stringify(src),
-    }),
+    req<{ ok: boolean; source: SourceItem }>('/api/sources', { method: 'POST', body: JSON.stringify(src) }),
   deleteSource: (id: string) =>
     req<{ ok: boolean }>(`/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   testSource: (url: string) =>
@@ -100,13 +96,17 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ url }) }
     ),
 
-  getLaunches: () => req<{ launches: LaunchItem[] }>('/api/launches'),
-  refreshLaunches: () => req<{ ok: boolean; count: number; launches: LaunchItem[] }>('/api/launches/refresh', { method: 'POST' }),
+  getRsshubPresets: () => req<{ rsshub_base: string; presets: RsshubPreset[] }>('/api/rsshub/presets'),
 
-  getNotams: () => req<{ notams: NotamItem[]; launch_sites: LaunchSite[] }>('/api/notams'),
+  getLaunches: () => req<{ launches: LaunchItem[] }>('/api/launches'),
+  refreshLaunches: () =>
+    req<{ ok: boolean; count: number; launches: LaunchItem[] }>('/api/launches/refresh', { method: 'POST' }),
+
+  getNotams: () => req<{ notams: NotamItem[]; launch_sites: LaunchSite[]; has_china_fir_auth: boolean }>('/api/notams'),
+  getStations: () => req<{ stations: LiveStation[] }>('/api/stations'),
   refreshNotams: () => req<{ ok: boolean; fetched: number; notams: NotamItem[] }>('/api/notams/refresh', { method: 'POST' }),
   parseNotam: (payload: { raw_text: string; title?: string; code?: string; region?: string }) =>
-    req<{ ok: boolean; notam: NotamItem }>('/api/notams/parse', {
+    req<{ ok: boolean; count?: number; notam: NotamItem; notams?: NotamItem[] }>('/api/notams/parse', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -115,10 +115,7 @@ export const api = {
   uploadImage: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
-    return req<{ ok: boolean; url: string; filename: string }>('/api/media/upload', {
-      method: 'POST',
-      body: fd,
-    })
+    return req<{ ok: boolean; url: string; filename: string }>('/api/media/upload', { method: 'POST', body: fd })
   },
   saveMapSnapshot: (dataUrl: string) =>
     req<{ ok: boolean; url: string; filename: string }>('/api/media/snapshot', {
@@ -134,10 +131,7 @@ export const api = {
 
   getDrafts: (status = 'all') => req<{ drafts: DraftItem[] }>(`/api/drafts?status=${encodeURIComponent(status)}`),
   saveDraft: (draft: Partial<DraftItem>) =>
-    req<{ ok: boolean; draft: DraftItem }>('/api/drafts', {
-      method: 'POST',
-      body: JSON.stringify(draft),
-    }),
+    req<{ ok: boolean; draft: DraftItem }>('/api/drafts', { method: 'POST', body: JSON.stringify(draft) }),
   deleteDraft: (id: string) => req<{ ok: boolean }>(`/api/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getBiliStatus: () => req<BiliAccount>('/api/bilibili/status'),
@@ -168,11 +162,8 @@ export const api = {
     ),
 
   getAiConfig: () => req<AiConfig>('/api/ai-config'),
-  saveAiConfig: (cfg: Partial<AiConfig> & { api_key?: string }) =>
-    req<{ ok: boolean; config: AiConfig }>('/api/ai-config', {
-      method: 'POST',
-      body: JSON.stringify(cfg),
-    }),
+  saveAiConfig: (cfg: Partial<AiConfig> & { api_key?: string; autorouter_email?: string; autorouter_password?: string }) =>
+    req<{ ok: boolean; config: AiConfig }>('/api/ai-config', { method: 'POST', body: JSON.stringify(cfg) }),
   getSettings: () => req<{ theme: string; interval: number }>('/api/settings'),
   saveSettings: (s: { theme?: string; interval?: number }) =>
     req<{ ok: boolean }>('/api/settings', { method: 'POST', body: JSON.stringify(s) }),

@@ -61,6 +61,7 @@ async def _fetch_single_feed(client: httpx.AsyncClient, source: Dict[str, Any]) 
                 "content": _extract_content(entry),
                 "url": link,
                 "source": source["name"],
+                "category": source.get("category", "综合"),
                 "channel_id": source.get("channel_id", "space"),
                 "published_at": _parse_entry_time(entry),
                 "lang": source.get("lang", "en"),

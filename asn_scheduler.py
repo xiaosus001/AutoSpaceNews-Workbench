@@ -1,7 +1,6 @@
 """
-AutoSpaceNews (ASN) 2.0 - 定时调度器与全链路更新编排
-并发抓取多频道 RSS + SNAPI v4 + 新浪科技 + Launch Library 2 发射日程 + NGA 航警落区，
-自动补抓缺失配图并执行并发 AI 处理，实时上报阶段状态供任务控制室展示。
+AutoSpaceNews (ASN) 2.5 - 定时调度器（默认早晚双刷：07:30 谷价半价 + 20:30 晚报）
+支持 CronTrigger 早晚定时双刷（可自由自定义任意时间点）或固定间隔模式，实时上报下次触发时间与谷价状态。
 """
 import asyncio
 import logging
@@ -11,6 +10,7 @@ from datetime import datetime
 from typing import Dict, List
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 import asn_config as config
 import asn_db as db
@@ -48,7 +48,7 @@ async def fetch_all_sources() -> List[Dict]:
         ("SpaceflightNewsAPI", asn_snapi.fetch()),
         ("SinaTech", asn_sina.fetch()),
         ("LaunchLibrary2", asn_ll2.fetch_launches()),
-        ("NGA_NOTMAR", asn_notam.fetch_auto_notams()),
+        ("AerospaceNOTAM", asn_notam.fetch_auto_notams()),
     ]
 
     results = await asyncio.gather(*[t for _, t in tasks], return_exceptions=True)
@@ -76,7 +76,7 @@ async def fetch_all_sources() -> List[Dict]:
     return unique
 
 
-def filter_duplicate_titles(new_articles: list, existing_stories: list, threshold: float = 0.85) -> list:
+def filter_duplicate_titles(new_articles: list, existing_stories: list, threshold: float = 0.82) -> list:
     if not existing_stories:
         return new_articles
 
@@ -101,8 +101,7 @@ def filter_duplicate_titles(new_articles: list, existing_stories: list, threshol
         if not article_title:
             filtered.append(article)
             continue
-        is_dup = any(calculate_title_similarity(article_title, t) >= threshold for t in existing_titles)
-        if is_dup:
+        if any(calculate_title_similarity(article_title, t) >= threshold for t in existing_titles):
             dup_cnt += 1
         else:
             filtered.append(article)
@@ -116,11 +115,9 @@ async def run_update(operation_type: str = "auto_refresh"):
     global _is_running, _stage, _last_update, _last_error, _duration_seconds, _refresh_start_time, _new_count
 
     if _is_running:
-        logger.warning("Update already running, skip")
         return
 
     if not config.has_api_key():
-        logger.warning("No API key configured, skipping update")
         _last_update = "未配置 API 密钥"
         return
 
@@ -136,25 +133,22 @@ async def run_update(operation_type: str = "auto_refresh"):
     _start_ts = time.time()
 
     try:
-        logger.info("=== ASN 2.0 Update cycle start ===")
+        logger.info("=== ASN 2.5 Update cycle start ===")
         existing_stories = load_news()
         old_count = len(existing_stories)
 
-        # 1. Fetch all sources + launches + NOTAMs concurrently
         new_articles = await fetch_all_sources()
         if not new_articles:
             _last_update = "完成（无新文章，发射日程与航警已同步）"
             _duration_seconds = time.time() - _start_ts
             return
 
-        # 2. Pre-AI duplicate filter
         new_articles = filter_duplicate_titles(new_articles, existing_stories)
         if not new_articles:
-            _last_update = "完成（无新内容）"
+            _last_update = "完成（无新增内容，0 Token 消耗）"
             _duration_seconds = time.time() - _start_ts
             return
 
-        # 3. Group articles by channel & process with concurrent AI
         _stage = "ai_processing"
         channels_map = {c["id"]: c for c in db.list_channels()}
         grouped: Dict[str, List[Dict]] = {}
@@ -162,7 +156,7 @@ async def run_update(operation_type: str = "auto_refresh"):
             grouped.setdefault(a.get("channel_id", "space"), []).append(a)
 
         all_processed: List[Dict] = []
-        total_usage = {"input_tokens": 0, "output_tokens": 0}
+        total_usage = {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
         for cid, ch_articles in grouped.items():
             if _cancel_event.is_set():
@@ -178,6 +172,7 @@ async def run_update(operation_type: str = "auto_refresh"):
             all_processed.extend(processed)
             total_usage["input_tokens"] += u["input_tokens"]
             total_usage["output_tokens"] += u["output_tokens"]
+            total_usage["cache_hit_tokens"] += u.get("cache_hit_tokens", 0)
 
         if not all_processed:
             _last_update = "完成（无通过筛选的新闻）"
@@ -188,14 +183,13 @@ async def run_update(operation_type: str = "auto_refresh"):
                 duration_seconds=round(_duration_seconds, 1),
                 story_count=len(existing_stories),
                 operation_type=operation_type,
+                cache_hit_tokens=total_usage["cache_hit_tokens"],
             )
             return
 
-        # 4. Enrich missing images for passed articles (fast concurrent og:image pull)
         _stage = "extracting_images"
         await asn_media.enrich_articles_images(all_processed, max_fetch=24, concurrency=6)
 
-        # 5. Merge, dedup, cleanup, translate missing titles, save to SQLite
         _stage = "saving"
         merged = merge_new_results(existing_stories, all_processed)
         deduped = dedup_stories(merged)
@@ -203,6 +197,7 @@ async def run_update(operation_type: str = "auto_refresh"):
         cleaned, tr_usage = await translate_missing_titles(cleaned)
         total_usage["input_tokens"] += tr_usage["input_tokens"]
         total_usage["output_tokens"] += tr_usage["output_tokens"]
+        total_usage["cache_hit_tokens"] += tr_usage.get("cache_hit_tokens", 0)
 
         save_news(cleaned)
 
@@ -213,6 +208,7 @@ async def run_update(operation_type: str = "auto_refresh"):
             duration_seconds=round(_duration_seconds, 1),
             story_count=len(cleaned),
             operation_type=operation_type,
+            cache_hit_tokens=total_usage["cache_hit_tokens"],
         )
         token_tracker.set_current_displayed_stories(len(cleaned))
 
@@ -229,7 +225,21 @@ async def run_update(operation_type: str = "auto_refresh"):
         _stage = "idle"
 
 
+def _get_next_run_str() -> str:
+    if not _scheduler or not _scheduler.running:
+        return ""
+    times = []
+    for job in _scheduler.get_jobs():
+        if job.next_run_time:
+            times.append(job.next_run_time)
+    if not times:
+        return ""
+    soonest = min(times)
+    return soonest.strftime("%m-%d %H:%M")
+
+
 def get_status() -> dict:
+    ai_cfg = config.get_ai_config()
     return {
         "is_running": _is_running,
         "stage": _stage,
@@ -238,6 +248,10 @@ def get_status() -> dict:
         "refresh_start_time": _refresh_start_time,
         "new_count": _new_count,
         "duration_seconds": round(_duration_seconds, 1),
+        "is_offpeak": config.is_deepseek_offpeak(),
+        "schedule_mode": ai_cfg.get("schedule_mode", "daily_twice"),
+        "daily_times": ai_cfg.get("daily_times", ["07:30", "20:30"]),
+        "next_run": _get_next_run_str(),
     }
 
 
@@ -252,22 +266,61 @@ def get_cancel_event() -> threading.Event:
     return _cancel_event
 
 
+def _apply_schedule_jobs():
+    if not _scheduler:
+        return
+    for job in list(_scheduler.get_jobs()):
+        _scheduler.remove_job(job.id)
+
+    ai_cfg = config.get_ai_config()
+    mode = ai_cfg.get("schedule_mode", "daily_twice")
+
+    if mode == "interval":
+        _scheduler.add_job(
+            run_update,
+            "interval",
+            minutes=config.FETCH_INTERVAL_MINUTES,
+            id="asn_interval",
+            max_instances=1,
+            coalesce=True,
+        )
+        logger.info(f"Scheduler configured: interval every {config.FETCH_INTERVAL_MINUTES} min")
+    else:
+        daily_times = ai_cfg.get("daily_times") or ["07:30", "20:30"]
+        added = 0
+        for idx, hhmm in enumerate(daily_times):
+            try:
+                h_s, m_s = str(hhmm).strip().split(":")
+                hour, minute = int(h_s), int(m_s)
+                if 0 <= hour <= 23 and 0 <= minute <= 59:
+                    _scheduler.add_job(
+                        run_update,
+                        CronTrigger(hour=hour, minute=minute),
+                        id=f"asn_daily_{idx}",
+                        max_instances=1,
+                        coalesce=True,
+                    )
+                    added += 1
+            except Exception as e:
+                logger.warning(f"Invalid daily time '{hhmm}': {e}")
+        if added == 0:
+            _scheduler.add_job(run_update, CronTrigger(hour=7, minute=30), id="asn_daily_0", max_instances=1, coalesce=True)
+            _scheduler.add_job(run_update, CronTrigger(hour=20, minute=30), id="asn_daily_1", max_instances=1, coalesce=True)
+        logger.info(f"Scheduler configured: daily cron at {daily_times} (next: {_get_next_run_str()})")
+
+
 def start_scheduler():
     global _scheduler
     if _scheduler and _scheduler.running:
         return
     _scheduler = AsyncIOScheduler()
-    _scheduler.add_job(
-        run_update,
-        "interval",
-        minutes=config.FETCH_INTERVAL_MINUTES,
-        id="asn_update",
-        name="ASN定时更新",
-        max_instances=1,
-        coalesce=True,
-    )
     _scheduler.start()
-    logger.info(f"Scheduler started: every {config.FETCH_INTERVAL_MINUTES} min")
+    _apply_schedule_jobs()
+
+
+def reload_schedule():
+    if _scheduler and _scheduler.running:
+        _apply_schedule_jobs()
 
 
 def stop_scheduler():
@@ -277,13 +330,6 @@ def stop_scheduler():
 
 
 def update_interval(minutes: int):
-    global _scheduler
-    if _scheduler and _scheduler.running:
-        try:
-            _scheduler.reschedule_job("asn_update", trigger="interval", minutes=minutes)
-            config.FETCH_INTERVAL_MINUTES = minutes
-            return True
-        except Exception as e:
-            logger.error(f"Failed to update interval: {e}")
-            return False
-    return False
+    config.FETCH_INTERVAL_MINUTES = minutes
+    reload_schedule()
+    return True

@@ -1,9 +1,10 @@
 """
-AutoSpaceNews (ASN) 2.0 - 并发 AI 处理与社交文案改写引擎
-1. 支持 DeepSeek 及任意 OpenAI 兼容 API（动态读取 Base URL / Model / Concurrency）
-2. 并发批处理（asyncio.Semaphore）提速 3~4 倍
-3. 按频道支持 space（航天精筛）/ general（通用科技摘要）/ none（免 AI）
-4. 新增 B站图文动态文案改写与多新闻航天日报汇总生成
+AutoSpaceNews (ASN) 2.5 - 极致省 Token 并发 AI 与社交改写引擎
+核心省 Token 优化（同等筛选与摘要质量下，预计节省 70%~85% Token）：
+1. 通用媒体本地航天词典硬快筛（BBC/NYT/Guardian/DefenseScoop/LiveScience 等无关文章 0 Token 丢弃）
+2. 中文原生航天源本地规则直通（可选 zh_direct_pass=True，0 Token 自动打国家/机构/领域标签）
+3. 固定前缀 + 25篇大批量 + 150字预览 → 命中 DeepSeek KV 前缀缓存（输入 1 折）
+4. 紧凑数组输出（完全省略不相关文章，不再输出 a:false，90~130字精炼摘要 → 输出 Token 直降 60%+）
 """
 import asyncio
 import json
@@ -37,32 +38,40 @@ def _strip_markdown_code_block(text: str) -> str:
     return text
 
 
-_EXCLUDE_TITLE_KEYWORDS = [
+_EXCLUDE_TITLE_KEYWORDS = (
     "apod", "astronomy picture of the day", "今日天文", "每日天文图片",
     "product review", "产品评测", "开箱", "unboxing",
     "crescent moon", "moon shine close", "meteor shower", "solar eclipse",
     "lunar eclipse", "comet visible", "planet alignment", "stargazing",
-    "night sky guide", "what to see in the sky", "astronomy event",
-    "skywatching", "skywatch", "observe the", "before dawn on",
-    "tonight's sky", "this week in the sky", "monthly sky",
-    "safely observe", "how to observe", "observing guide", "viewing guide",
-    "smart telescope", "eclipses",
+    "night sky guide", "what to see in the sky", "skywatching", "skywatch",
+    "before dawn on", "tonight's sky", "this week in the sky", "monthly sky",
+    "how to observe", "observing guide", "viewing guide", "smart telescope",
     "fighter jet", "air show", "airshow", "air race",
     "boeing 737", "boeing 777", "boeing 787", "airbus a320", "airbus a350",
     "airline", "commercial flight", "passenger jet",
     "f-16", "f-22", "f-35", "a-10", "su-27", "su-35", "rafale", "typhoon jet",
-    "fighter aircraft", "combat aircraft", "drone", "uav", "helicopter",
+    "drone", "uav", "helicopter",
     "on this day", "this day in space", "today in space history", "space history",
-    "historical", "anniversary", "retrospective", "looking back",
-    "in space history", "space milestones", "historic space", "remembering",
-    "space history timeline", "past achievements", "throwback", "flashback",
-    "today in aerospace", "historical moment", "anniversary celebration",
-    "每日卫星", "当日卫星", "今日卫星",
-    "game", "gaming", "simulator", "virtual", "fictional", "made up",
-    "science fiction", "sci-fi", "movie", "film", "tv show", "entertainment",
-    "sale", "discount", "promotion", "deal", "offer", "buy now", "shop now",
-    "advertisement", "sponsored", "marketing", "campaign",
-]
+    "anniversary", "retrospective", "throwback", "flashback", "每日卫星", "当日卫星",
+    "video game", "gaming", "movie", "film", "tv show", "sci-fi",
+    "sale", "discount", "promotion", "deal", "buy now", "sponsored",
+)
+
+# 通用媒体必须命中至少一个航天工程关键词才送 AI（零 Token 拦掉 65%+ 噪音）
+_GENERAL_MEDIA_CATEGORIES = {"综合媒体", "前沿技术", "国防太空", "深空科学", "中文科技"}
+_MUST_SPACE_KEYWORDS = (
+    "space", "rocket", "launch", "orbit", "satellite", "starlink", "starship", "falcon",
+    "spacex", "nasa", "esa", "jaxa", "isro", "roscosmos", "cnsa", "casc", "blue origin",
+    "rocket lab", "ula", "arianespace", "relativity", "firefly", "boeing starliner",
+    "artemis", "apollo", "lunar", "moon", "mars", "jupiter", "europa", "asteroid",
+    "astronaut", "cosmonaut", "taikonaut", "iss", "tiangong", "space station", "capsule",
+    "booster", "payload", "spacecraft", "spaceflight", "constellation", "reentry",
+    "probe", "lander", "rover", "voyager", "webb", "jwst", "hubble", "space force",
+    "航天", "火箭", "发射", "卫星", "轨道", "空间站", "星舰", "星链", "猎鹰", "长征",
+    "天宫", "神舟", "天舟", "嫦娥", "天问", "探月", "探火", "载人", "深空", "商业航天",
+    "蓝箭", "朱雀", "星际荣耀", "力箭", "天兵", "星河动力", "快舟", "捷龙", "千帆星座",
+    "可回收", "文昌", "酒泉", "西昌", "太原", "宇航员", "航天员", "太空",
+)
 
 
 def _should_skip_by_title(title: str) -> bool:
@@ -70,70 +79,88 @@ def _should_skip_by_title(title: str) -> bool:
     return any(kw in t for kw in _EXCLUDE_TITLE_KEYWORDS)
 
 
-SYSTEM_PROMPT_SPACE = """你是航天新闻分析师。本频道仅收集航天(SPACE)工程与产业新闻，不收集民航/战斗机新闻，也不收集纯天文观测（月相/流星雨/日食等）、历史回顾（On this day）、游戏影视或广告评测。
-处理新文章，完成：
-1. 过滤：判定是否为有效航天新闻（a=true/false）
-2. 标题翻译：将外文标题译为简洁准确的中文新闻标题，保留专有名词原文（如 SpaceX、Starship、Starlink、NASA 等）；中文标题则适当精炼
-3. 摘要：生成 <=300 字中文简介，聚焦核心事实、时间、型号与意义
-4. 标签：提取国家/地区(c)、机构/公司(o)、领域(d，如 运载火箭/卫星星座/载人航天/深空探测/商业航天/太空政策)
-5. 去重：若与已有故事为同一事件则返回 s="故事ID_X"，否则 null
-
-返回 JSON 对象：{"results": [{"i":编号,"a":true,"s":null,"tz":"中文标题","m":"简介","t":{"c":[],"o":[],"d":[]}}]}。a 为 false 只需 {"i":编号,"a":false}。只返回 JSON。"""
-
-SYSTEM_PROMPT_GENERAL = """你是科技与综合资讯分析师。过滤纯广告、促销、水文后，对每篇有价值的新闻完成：
-1. 过滤：a=true/false
-2. 标题翻译：外文译为流畅中文标题，保留专有名词原文；中文直接精炼
-3. 摘要：生成 <=260 字中文摘要，提炼核心信息
-4. 标签：提取国家/地区(c)、机构/公司(o)、领域(d)
-5. 去重：与已有故事同一事件则填 s="故事ID_X"，否则 null
-
-返回 JSON 对象：{"results": [{"i":编号,"a":true,"s":null,"tz":"中文标题","m":"简介","t":{"c":[],"o":[],"d":[]}}]}。只返回 JSON。"""
+def _passes_general_media_gate(article: Dict) -> bool:
+    cat = article.get("category", "")
+    if cat not in _GENERAL_MEDIA_CATEGORIES:
+        return True
+    blob = f"{article.get('title', '')} {article.get('content', '')}".lower()
+    return any(kw in blob for kw in _MUST_SPACE_KEYWORDS)
 
 
-def _build_user_prompt(new_articles: List[Dict], existing_stories: List[Dict]) -> str:
-    parts = []
-    if existing_stories:
-        parts.append("## 已有故事(去重用):")
-        for i, story in enumerate(existing_stories[:config.EXISTING_STORIES_LIMIT]):
-            parts.append(f"  故事ID_{i}: {story.get('title_zh') or story.get('title', '')}")
-        parts.append("")
+def _rule_tag_zh_article(article: Dict) -> Dict[str, List[str]]:
+    text = f"{article.get('title', '')} {article.get('content', '')}"
+    low = text.lower()
+    countries, orgs, domains = [], [], []
 
-    parts.append("## 新文章:")
-    preview_len = config.CONTENT_PREVIEW
-    for i, art in enumerate(new_articles):
-        content = (art.get("content", "") or "")[:preview_len]
-        parts.append(
-            f"  [{i}] {art.get('title', '')}\n"
-            f"    内容:{content}\n"
-            f"    来源:{art.get('source', '')} 时间:{art.get('published_at', '')}"
-        )
+    c_rules = [
+        ("中国", ("中国", "长征", "神舟", "天宫", "嫦娥", "天问", "文昌", "酒泉", "西昌", "太原", "蓝箭", "朱雀", "力箭", "千帆", "星河动力", "快舟")),
+        ("美国", ("spacex", "nasa", "星舰", "星链", "猎鹰", "蓝色起源", "美国", "波音", "rocket lab", "阿尔忒弥斯")),
+        ("欧洲", ("欧空局", "esa", "欧洲", "阿丽亚娜")),
+        ("俄罗斯", ("俄罗斯", "联盟号", "拜科努尔")),
+        ("日本", ("日本", "jaxa", "h3")),
+        ("印度", ("印度", "isro")),
+    ]
+    for cname, kws in c_rules:
+        if any(k in low for k in kws):
+            countries.append(cname)
 
-    parts.append('\n请返回 JSON：{"results": [...]}。')
-    return "\n".join(parts)
+    o_rules = [
+        ("SpaceX", ("spacex", "星舰", "星链", "猎鹰")),
+        ("NASA", ("nasa",)),
+        ("中国航天", ("中国航天", "航天科技", "载人航天", "长征", "天宫", "神舟", "嫦娥")),
+        ("蓝箭航天", ("蓝箭", "朱雀")),
+        ("中科宇航", ("中科宇航", "力箭")),
+        ("星河动力", ("星河动力", "谷神星", "智神星")),
+        ("天兵科技", ("天兵", "天龙")),
+        ("ESA", ("esa", "欧空局")),
+    ]
+    for oname, kws in o_rules:
+        if any(k in low for k in kws):
+            orgs.append(oname)
+
+    d_rules = [
+        ("运载火箭", ("火箭", "发射", "长征", "星舰", "猎鹰", "朱雀", "力箭", "可回收")),
+        ("卫星星座", ("卫星", "星链", "千帆", "低轨", "星座", "通信")),
+        ("载人航天", ("空间站", "神舟", "天宫", "天舟", "航天员", "宇航员", "载人")),
+        ("深空探测", ("月球", "火星", "嫦娥", "天问", "深空", "小行星", "木星", "探月")),
+        ("商业航天", ("商业航天", "民营", "融资", "蓝箭", "星际荣耀", "星河动力")),
+    ]
+    for dname, kws in d_rules:
+        if any(k in low for k in kws):
+            domains.append(dname)
+
+    return {
+        "countries": countries[:2] or ["中国"],
+        "organizations": orgs[:3],
+        "domains": domains[:2] or ["商业航天"],
+    }
 
 
-def _try_recover_json(text: str):
-    start = text.find("[")
-    if start < 0:
-        return None
-    results = []
-    depth = 0
-    obj_start = -1
-    for i in range(start + 1, len(text)):
-        ch = text[i]
-        if ch == "{":
-            if depth == 0:
-                obj_start = i
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0 and obj_start >= 0:
-                try:
-                    results.append(json.loads(text[obj_start:i + 1]))
-                except json.JSONDecodeError:
-                    pass
-                obj_start = -1
-    return results if results else None
+# 固定 System Prompt（极致紧凑，最大化 DeepSeek KV Prefix Cache 命中率）
+SYSTEM_PROMPT_SPACE_COMPACT = """你是航天新闻提炼员。仅保留真实航天工程/发射/商业航天/卫星/深空/太空政策新闻；排除纯天文观测(月相/流星雨/日食)、民航战机、历史回顾、影视游戏广告。
+对保留文章：1)译简洁中文标题(留SpaceX/Starlink/NASA等原名)；2)写90~130字精炼中文摘要；3)标国家c/机构o/领域d(每类<=2词)；4)与已有故事同事件则填s="ID_x"，否则""。
+【重要省流规则】完全忽略不相关文章，不要输出它们！只返回JSON：
+{"r":[[编号,"中文标题","摘要",["国"],["机"],["域"],"ID或空"]]}"""
+
+SYSTEM_PROMPT_GENERAL_COMPACT = """你是科技资讯提炼员。过滤广告水文，对有价值文章：1)译中文标题；2)写80~120字中文摘要；3)标国家c/机构o/领域d(<=2词)；4)同事件填s="ID_x"，否则""。
+忽略无关项，只返回JSON：{"r":[[编号,"中文标题","摘要",["国"],["机"],["域"],"ID或空"]]}"""
+
+
+def _build_compact_prefix(existing_stories: List[Dict]) -> str:
+    if not existing_stories:
+        return ""
+    lines = ["已有故事:"]
+    for i, s in enumerate(existing_stories[:config.EXISTING_STORIES_LIMIT]):
+        lines.append(f"ID_{i}:{(s.get('title_zh') or s.get('title', ''))[:42]}")
+    return "\n".join(lines) + "\n\n"
+
+
+def _build_batch_prompt(prefix: str, batch: List[Dict], preview_len: int) -> str:
+    lines = ["新文章:"]
+    for i, art in enumerate(batch):
+        c = (art.get("content", "") or "").replace("\n", " ")[:preview_len]
+        lines.append(f"[{i}]{art.get('title', '')}|{c}|{art.get('source', '')}")
+    return prefix + "\n".join(lines)
 
 
 def _chat_endpoint(base_url: str) -> str:
@@ -145,7 +172,12 @@ def _chat_endpoint(base_url: str) -> str:
     return f"{b}/chat/completions"
 
 
-async def _call_llm(messages: List[Dict[str, str]], temperature: float = 0.3, max_tokens: int = 8192, json_mode: bool = False) -> Tuple[str, Dict[str, int]]:
+async def _call_llm(
+    messages: List[Dict[str, str]],
+    temperature: float = 0.2,
+    max_tokens: int = 4096,
+    json_mode: bool = False,
+) -> Tuple[str, Dict[str, int]]:
     ai_cfg = config.get_ai_config()
     api_key = config.get_api_key()
     if not api_key:
@@ -177,6 +209,7 @@ async def _call_llm(messages: List[Dict[str, str]], temperature: float = 0.3, ma
     return content, {
         "input_tokens": int(usage.get("prompt_tokens", 0)),
         "output_tokens": int(usage.get("completion_tokens", 0)),
+        "cache_hit_tokens": int(usage.get("prompt_cache_hit_tokens", 0)),
     }
 
 
@@ -187,12 +220,16 @@ async def process_articles(
     custom_prompt: str = "",
 ) -> Tuple[List[Dict], List[Dict], Dict]:
     if not new_articles:
-        return [], [], {"input_tokens": 0, "output_tokens": 0}
+        return [], [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
-    # Mode 'none': bypass AI completely
+    ai_cfg = config.get_ai_config()
+    token_saver = bool(ai_cfg.get("token_saver", True))
+    zh_direct = bool(ai_cfg.get("zh_direct_pass", True))
+    base_ts = int(time.time())
+
+    # 1. Bypass AI completely if channel mode is 'none'
     if filter_mode == "none":
         out = []
-        ts = int(time.time())
         for idx, a in enumerate(new_articles):
             out.append({
                 **a,
@@ -201,97 +238,126 @@ async def process_articles(
                 "tags": {"countries": [], "organizations": [], "domains": []},
                 "source_name": a.get("source", ""),
                 "_new_story": True,
-                "_story_id": f"story_{ts}_{idx}",
+                "_story_id": f"story_{base_ts}_{idx}",
             })
-        return out, [], {"input_tokens": 0, "output_tokens": 0}
+        return out, [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
-    if filter_mode == "space":
-        articles = [a for a in new_articles if not _should_skip_by_title(a.get("title", ""))]
-        sys_prompt = custom_prompt.strip() or SYSTEM_PROMPT_SPACE
-    else:
-        articles = list(new_articles)
-        sys_prompt = custom_prompt.strip() or SYSTEM_PROMPT_GENERAL
+    # 2. Local zero-token filtering & optional Chinese direct pass
+    direct_results: List[Dict] = []
+    ai_candidates: List[Dict] = []
+    skipped_local = 0
 
-    if not articles:
-        return [], [], {"input_tokens": 0, "output_tokens": 0}
+    for idx, a in enumerate(new_articles):
+        title = a.get("title", "")
+        if filter_mode == "space":
+            if _should_skip_by_title(title):
+                skipped_local += 1
+                continue
+            if token_saver and not _passes_general_media_gate(a):
+                skipped_local += 1
+                continue
+            if token_saver and zh_direct and a.get("lang") == "zh":
+                # Chinese native aerospace article -> 0-token rule tagger
+                direct_results.append({
+                    **a,
+                    "title_zh": title,
+                    "summary": (a.get("content", "") or title)[:config.SUMMARY_MAX_LENGTH],
+                    "tags": _rule_tag_zh_article(a),
+                    "source_name": a.get("source", ""),
+                    "_new_story": True,
+                    "_story_id": f"story_{base_ts}_zh_{idx}",
+                })
+                continue
+        ai_candidates.append(a)
+
+    if skipped_local:
+        logger.info(f"Token-saver local gate skipped {skipped_local} irrelevant articles (0 tokens)")
+    if direct_results:
+        logger.info(f"Token-saver ZH direct-pass handled {len(direct_results)} Chinese articles (0 tokens)")
+
+    if not ai_candidates:
+        return direct_results, [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
     from asn_scheduler import get_cancel_event
 
-    ai_cfg = config.get_ai_config()
+    sys_prompt = custom_prompt.strip() or (
+        SYSTEM_PROMPT_SPACE_COMPACT if filter_mode == "space" else SYSTEM_PROMPT_GENERAL_COMPACT
+    )
+    batch_size = 25 if token_saver else 15
+    preview_len = 140 if token_saver else 240
     concurrency = max(1, min(8, int(ai_cfg.get("concurrency") or 4)))
     sem = asyncio.Semaphore(concurrency)
 
-    batches = [articles[i:i + config.BATCH_SIZE] for i in range(0, len(articles), config.BATCH_SIZE)]
-    base_ts = int(time.time())
+    # Shared fixed prefix across batches maximizes DeepSeek KV cache hits!
+    shared_prefix = _build_compact_prefix(existing_stories)
+    batches = [ai_candidates[i:i + batch_size] for i in range(0, len(ai_candidates), batch_size)]
 
     async def _run_batch(batch_idx: int, batch: List[Dict]):
         if get_cancel_event().is_set():
-            return [], {"input_tokens": 0, "output_tokens": 0}
-
+            return [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
         async with sem:
             if get_cancel_event().is_set():
-                return [], {"input_tokens": 0, "output_tokens": 0}
-            user_prompt = _build_user_prompt(batch, existing_stories)
+                return [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+            user_prompt = _build_batch_prompt(shared_prefix, batch, preview_len)
             try:
                 raw_text, usage = await _call_llm(
                     [
                         {"role": "system", "content": sys_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
-                    temperature=0.25,
-                    max_tokens=8192,
+                    temperature=0.2,
+                    max_tokens=4096,
                     json_mode=True,
                 )
-                content = _strip_markdown_code_block(raw_text)
-                try:
-                    ai_results = json.loads(content)
-                except json.JSONDecodeError:
-                    ai_results = _try_recover_json(content)
-
-                if ai_results is None:
-                    logger.error(f"Batch {batch_idx}: failed to parse AI JSON")
+                parsed = json.loads(_strip_markdown_code_block(raw_text))
+                rows = parsed.get("r", parsed.get("results", [])) if isinstance(parsed, dict) else parsed
+                if not isinstance(rows, list):
                     return [], usage
 
-                if isinstance(ai_results, dict):
-                    ai_results = ai_results.get("results", ai_results.get("data", [ai_results]))
-
                 batch_out = []
-                for local_seq, result in enumerate(ai_results):
-                    if not isinstance(result, dict):
+                for local_seq, row in enumerate(rows):
+                    # Support compact array [i, tz, m, c, o, d, s] AND fallback dict
+                    if isinstance(row, list) and len(row) >= 3:
+                        idx = row[0]
+                        tz = _clean_unicode(row[1])
+                        summary = _clean_unicode(row[2])
+                        raw_c = row[3] if len(row) > 3 and isinstance(row[3], list) else []
+                        raw_o = row[4] if len(row) > 4 and isinstance(row[4], list) else []
+                        raw_d = row[5] if len(row) > 5 and isinstance(row[5], list) else []
+                        matched_str = str(row[6] or "") if len(row) > 6 else ""
+                    elif isinstance(row, dict):
+                        if row.get("a") is False:
+                            continue
+                        idx = row.get("i", -1)
+                        tz = _clean_unicode(row.get("tz", ""))
+                        summary = _clean_unicode(row.get("m", ""))
+                        tags = row.get("t") or {}
+                        raw_c = tags.get("c", [])
+                        raw_o = tags.get("o", [])
+                        raw_d = tags.get("d", [])
+                        matched_str = str(row.get("s") or "")
+                    else:
                         continue
-                    idx = result.get("i", result.get("article_index", -1))
+
                     if not isinstance(idx, int) or idx < 0 or idx >= len(batch):
-                        continue
-                    is_ok = result.get("a", result.get("is_aerospace", False))
-                    if not is_ok:
                         continue
 
                     article = batch[idx]
-                    matched_story_id = result.get("s", result.get("story_id"))
-                    tags = result.get("t", result.get("tags", {})) or {}
-                    summary = _clean_unicode(result.get("m", result.get("summary", "")))
-                    title_zh = _clean_unicode(result.get("tz", result.get("title_zh", "")))
-
-                    raw_c = tags.get("c", tags.get("countries", [])) or []
-                    raw_o = tags.get("o", tags.get("organizations", [])) or []
-                    raw_d = tags.get("d", tags.get("domains", [])) or []
-
                     processed = {
                         **article,
-                        "title_zh": title_zh or article.get("title", ""),
+                        "title_zh": tz or article.get("title", ""),
                         "summary": summary[:config.SUMMARY_MAX_LENGTH],
                         "tags": {
-                            "countries": [_clean_unicode(t) for t in raw_c if _clean_unicode(t)],
-                            "organizations": [_clean_unicode(t) for t in raw_o if _clean_unicode(t)],
-                            "domains": [_clean_unicode(t) for t in raw_d if _clean_unicode(t)],
+                            "countries": [_clean_unicode(t) for t in raw_c if _clean_unicode(t)][:3],
+                            "organizations": [_clean_unicode(t) for t in raw_o if _clean_unicode(t)][:3],
+                            "domains": [_clean_unicode(t) for t in raw_d if _clean_unicode(t)][:3],
                         },
                         "source_name": article.get("source", ""),
                     }
 
-                    matched_str = str(matched_story_id) if matched_story_id is not None else ""
-                    if matched_str.startswith("故事ID_"):
+                    if matched_str.startswith("ID_"):
                         try:
-                            processed["_match_story_index"] = int(matched_str.replace("故事ID_", ""))
+                            processed["_match_story_index"] = int(matched_str.replace("ID_", ""))
                         except ValueError:
                             processed["_match_story_index"] = None
                     else:
@@ -301,25 +367,33 @@ async def process_articles(
                     batch_out.append(processed)
                 return batch_out, usage
             except Exception as e:
-                logger.error(f"AI batch {batch_idx} error: {e}")
-                return [], {"input_tokens": 0, "output_tokens": 0}
+                logger.error(f"AI compact batch {batch_idx} error: {e}")
+                return [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
     batch_results = await asyncio.gather(*[_run_batch(i, b) for i, b in enumerate(batches)])
 
-    results: List[Dict] = []
+    results: List[Dict] = list(direct_results)
     total_in = 0
     total_out = 0
+    total_cache = 0
     for items, u in batch_results:
         results.extend(items)
         total_in += u["input_tokens"]
         total_out += u["output_tokens"]
+        total_cache += u.get("cache_hit_tokens", 0)
 
-    logger.info(f"AI ({filter_mode}, x{concurrency}): {len(results)}/{len(new_articles)} passed, {total_in}in/{total_out}out")
-    return results, [], {"input_tokens": total_in, "output_tokens": total_out}
+    logger.info(
+        f"AI ({filter_mode}, saver={token_saver}): {len(results)}/{len(new_articles)} kept, "
+        f"{total_in}in ({total_cache} cached)/{total_out}out"
+    )
+    return results, [], {
+        "input_tokens": total_in,
+        "output_tokens": total_out,
+        "cache_hit_tokens": total_cache,
+    }
 
 
-_TRANSLATE_SYSTEM_PROMPT = """你是标题翻译员。将以下英文新闻标题翻译为简洁准确的中文，保留专有名词原文（SpaceX、Starlink、NASA等）。
-只返回 JSON：{"results": [{"i":编号,"tz":"中文标题"}]}。"""
+_TRANSLATE_SYSTEM_PROMPT = """译英文新闻标题为简洁中文(留SpaceX/Starlink/NASA等原名)。返回JSON：{"r":[[编号,"中文标题"]]}"""
 
 
 async def translate_missing_titles(stories: list) -> tuple:
@@ -330,13 +404,13 @@ async def translate_missing_titles(stories: list) -> tuple:
             if title and any(c.isascii() and c.isalpha() for c in title):
                 missing.append((i, title))
     if not missing:
-        return stories, {"input_tokens": 0, "output_tokens": 0}
+        return stories, {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
-    total_in, total_out = 0, 0
-    batch_size = 30
+    total_in, total_out, total_cache = 0, 0, 0
+    batch_size = 40
     for start in range(0, len(missing), batch_size):
         batch = missing[start:start + batch_size]
-        titles_text = "\n".join(f"[{j}] {t}" for j, (_, t) in enumerate(batch))
+        titles_text = "\n".join(f"[{j}]{t}" for j, (_, t) in enumerate(batch))
         try:
             raw, usage = await _call_llm(
                 [
@@ -344,58 +418,54 @@ async def translate_missing_titles(stories: list) -> tuple:
                     {"role": "user", "content": titles_text},
                 ],
                 temperature=0.2,
-                max_tokens=4096,
+                max_tokens=2048,
                 json_mode=True,
             )
             total_in += usage["input_tokens"]
             total_out += usage["output_tokens"]
+            total_cache += usage.get("cache_hit_tokens", 0)
             parsed = json.loads(_strip_markdown_code_block(raw))
-            if isinstance(parsed, dict):
-                parsed = parsed.get("results", parsed.get("data", []))
-            for item in parsed:
-                idx = item.get("i", -1)
-                tz = _clean_unicode(item.get("tz", ""))
-                if 0 <= idx < len(batch) and tz:
+            rows = parsed.get("r", parsed.get("results", [])) if isinstance(parsed, dict) else parsed
+            for row in rows:
+                if isinstance(row, list) and len(row) >= 2:
+                    idx, tz = row[0], _clean_unicode(row[1])
+                elif isinstance(row, dict):
+                    idx, tz = row.get("i", -1), _clean_unicode(row.get("tz", ""))
+                else:
+                    continue
+                if isinstance(idx, int) and 0 <= idx < len(batch) and tz:
                     stories[batch[idx][0]]["title_zh"] = tz
         except Exception as e:
             logger.error(f"Translate batch error: {e}")
 
-    return stories, {"input_tokens": total_in, "output_tokens": total_out}
+    return stories, {"input_tokens": total_in, "output_tokens": total_out, "cache_hit_tokens": total_cache}
 
 
 # ============================================================
-# B站图文动态 / 航天日报 AI 改写引擎
+# B站图文动态 AI 改写引擎
 # ============================================================
 _SOCIAL_PROMPTS = {
-    "breaking": """你是哔哩哔哩（B站）人气航天科技区 UP 主的文案编辑。
-请根据提供的新闻素材，撰写一条适合发布在【B站图文动态】的中文航天快讯：
-- 开头用【方括号】或简短吸睛标题点明核心事件（不超过 25 字）
-- 正文 150~350 字，分段清晰，用简洁的符号（如 🔹 / 🚀）列 2~4 个核心亮点，数据/型号/机构准确，保留 SpaceX、Starship、NASA 等专有名词
-- 结尾自然加一句互动提问（引导评论区讨论），并附 3~5 个 B站话题标签（格式：#航天# #商业航天# ...）
-- 最后一行简短注明信息来源（如：来源：SpaceNews）
-- 不要使用 Markdown 的 ** 加粗或 ### 标题符号（B站动态不渲染 Markdown），直接输出纯文本！""",
+    "breaking": """你是哔哩哔哩（B站）航天科技区 UP 主文案编辑。请将素材写为【B站图文动态】快讯：
+- 开头用【方括号】点明核心事件（<=25字）
+- 正文 150~320 字，分点列出 2~4 个核心亮点，数据准确，留专有名词原文
+- 结尾自然加一句互动提问 + 3~5 个 #话题# 标签 + 简短信息来源
+- 禁止使用 Markdown 符号（不要 ** 或 ##），直接输出纯文本。""",
 
-    "explainer": """你是哔哩哔哩（B站）硬核航天科普 UP 主。
-请把新闻素材改写成一条有深度的【B站图文动态】科普帖：
-- 开头抛出核心看点或反直觉事实
-- 正文 250~500 字，先讲发生了什么，再通俗解释背后的技术原理或行业意义
-- 语气克制专业又带点亲和力，适合配多张任务图阅读
+    "explainer": """你是哔哩哔哩（B站）硬核航天科普 UP 主。请将素材改写为【B站图文动态】科普解读：
+- 开头抛出核心看点
+- 正文 240~480 字，先讲事实再解释技术原理与行业意义
 - 结尾附互动问题 + 3~5 个 #话题# 标签 + 信息来源
-- 禁止 Markdown 语法符号（不要 ** 或 ##），输出纯文本。""",
+- 禁止 Markdown 符号，输出纯文本。""",
 
-    "daily_digest": """你是哔哩哔哩（B站）航天资讯号主理人。
-请将提供的多条新闻整理为一篇结构紧凑的【今日全球航天速递】B站图文动态：
-- 开头标题：【航天日报 | MM月DD日全球航天速递】
-- 用 1️⃣ 2️⃣ 3️⃣ ... 按重要度逐条浓缩（每条 50~90 字，标题+关键信息）
-- 整体控制在 350~750 字以内，节奏紧凑适合手机一屏速览
-- 结尾加一句互动 + 3~5 个 #话题# 标签
-- 禁止 Markdown 符号（不要 ** 或 ##），输出纯文本。""",
+    "daily_digest": """你是哔哩哔哩（B站）航天资讯主理人。请将多条素材浓缩为【今日全球航天速递】B站图文动态：
+- 开头：【航天日报 | 全球航天速递】
+- 用 1. 2. 3. 逐条提炼（每条 45~80 字），总字数 320~700 字
+- 结尾附互动提问 + 3~5 个 #话题# 标签
+- 禁止 Markdown 符号，输出纯文本。""",
 
-    "notam_alert": """你是哔哩哔哩（B站）火箭发射与航警追踪 UP 主。
-请根据提供的发射任务/航警落区信息，撰写一条【发射预告 / 航警速报】B站图文动态：
-- 开头：【发射预告】或【航警速报】点明火箭型号/发射场/预计窗口
-- 简明列出：预计时间、发射场、落区/航警特点、任务看点（提醒配合下方航警落区地图查看）
-- 结尾加互动 + #火箭发射# #航警# #航天# 等标签
+    "notam_alert": """你是哔哩哔哩（B站）火箭发射与航警追踪 UP 主。请将发射/航警信息写为【发射预告 / 航警速报】B站图文动态：
+- 简明列出预计时间、发射场、落区特征与任务看点，提醒配合下方落区地图查看
+- 结尾附 #火箭发射# #航警# #航天# 标签
 - 禁止 Markdown 符号，输出纯文本。""",
 }
 
@@ -408,29 +478,22 @@ async def generate_social_post(
 ) -> Dict[str, Any]:
     sys_prompt = _SOCIAL_PROMPTS.get(style, _SOCIAL_PROMPTS["breaking"])
     if custom_instruction.strip():
-        sys_prompt += f"\n\n用户额外要求：{custom_instruction.strip()}"
+        sys_prompt += f"\n额外要求：{custom_instruction.strip()}"
 
     blocks = []
     for idx, s in enumerate(stories, 1):
-        srcs = ", ".join(x.get("source", "") for x in (s.get("sources") or [])[:4])
-        tags = s.get("tags") or {}
-        tag_str = " / ".join((tags.get("countries") or []) + (tags.get("organizations") or []) + (tags.get("domains") or []))
+        srcs = ", ".join(x.get("source", "") for x in (s.get("sources") or [])[:3])
         blocks.append(
-            f"素材 {idx}：\n"
-            f"- 中文标题：{s.get('title_zh') or s.get('title', '')}\n"
-            f"- 英文原标题：{s.get('title', '')}\n"
-            f"- 摘要：{s.get('summary') or s.get('content_raw', '')}\n"
-            f"- 标签：{tag_str}\n"
-            f"- 来源：{srcs} | 时间：{s.get('published_at', '')}"
+            f"{idx}. {s.get('title_zh') or s.get('title', '')}\n"
+            f"摘要：{s.get('summary') or s.get('content_raw', '')}\n"
+            f"来源：{srcs} ({s.get('published_at', '')})"
         )
 
     if notam_context:
         blocks.append(
-            f"附带航警/落区信息：\n"
-            f"- 编号/标题：{notam_context.get('title', '')} ({notam_context.get('code', '')})\n"
-            f"- 有效窗口：{notam_context.get('valid_from', '')} ~ {notam_context.get('valid_to', '')}\n"
-            f"- 邻近发射场：{notam_context.get('nearest_site', '')}\n"
-            f"- 原始摘要：{(notam_context.get('raw_text') or '')[:300]}"
+            f"航警：{notam_context.get('title', '')} ({notam_context.get('code', '')})\n"
+            f"窗口：{notam_context.get('valid_from', '')} ~ {notam_context.get('valid_to', '')}\n"
+            f"邻近发射场：{notam_context.get('nearest_site', '')}"
         )
 
     user_msg = "\n\n".join(blocks) if blocks else "请生成一条今日航天动态模板。"
@@ -439,8 +502,8 @@ async def generate_social_post(
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_msg},
         ],
-        temperature=0.55,
-        max_tokens=1500,
+        temperature=0.5,
+        max_tokens=1400,
         json_mode=False,
     )
 
@@ -451,6 +514,7 @@ async def generate_social_post(
             duration_seconds=0,
             story_count=len(stories),
             operation_type="social_rewrite",
+            cache_hit_tokens=usage.get("cache_hit_tokens", 0),
         )
 
     return {

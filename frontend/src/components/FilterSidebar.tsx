@@ -1,15 +1,9 @@
 import React, { useState } from 'react'
-import {
-  Bookmark,
-  ChevronDown,
-  ChevronRight,
-  Flame,
-  Image as ImageIcon,
-  RotateCcw,
-} from 'lucide-react'
+import { Bookmark, ChevronDown, ChevronRight, Flame, Image as ImageIcon, RotateCcw } from 'lucide-react'
 import type { Channel, FacetItem, FacetsData, FilterState } from '../types'
 
 interface Props {
+  width: number
   channels: Channel[]
   facets: FacetsData | null
   filters: FilterState
@@ -28,17 +22,17 @@ const FacetGroup: React.FC<{
   if (!items || items.length === 0) return null
 
   return (
-    <div className="pt-3 border-t border-slate-900/10">
+    <div className="pt-2.5 border-t border-[#DCE4EE]">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between text-[13px] font-semibold text-slate-700 mb-1.5"
+        className="w-full flex items-center justify-between text-[13px] font-semibold text-[#445368] mb-1"
       >
         <span>{title}</span>
-        {open ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+        {open ? <ChevronDown className="w-3.5 h-3.5 text-[#62738A]" /> : <ChevronRight className="w-3.5 h-3.5 text-[#62738A]" />}
       </button>
       {open && (
-        <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
+        <div className="space-y-0.5 max-h-40 overflow-y-auto pr-0.5">
           {items.map((it) => {
             const active = selected === it.name
             return (
@@ -46,14 +40,12 @@ const FacetGroup: React.FC<{
                 key={it.name}
                 type="button"
                 onClick={() => onSelect(active ? '' : it.name)}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
-                  active
-                    ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold'
-                    : 'text-slate-700 hover:bg-white/60'
+                className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] crisp-transition ${
+                  active ? 'bg-[#EBF0F9] text-[#4663AC] font-semibold' : 'text-[#445368] hover:bg-[#EDF2F7]'
                 }`}
               >
                 <span className="truncate text-left">{it.name}</span>
-                <span className="tabular-nums text-[13px] text-slate-500 ml-2 shrink-0">{it.count}</span>
+                <span className="tabular-nums text-[#62738A] ml-1.5 shrink-0">{it.count}</span>
               </button>
             )
           })}
@@ -63,7 +55,7 @@ const FacetGroup: React.FC<{
   )
 }
 
-export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onChange, onReset }) => {
+export const FilterSidebar: React.FC<Props> = ({ width, channels, facets, filters, onChange, onReset }) => {
   const hasActiveFilter = Boolean(
     filters.country ||
       filters.org ||
@@ -77,36 +69,38 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
   )
 
   return (
-    <aside className="w-64 shrink-0 h-full overflow-y-auto p-4 select-none">
-      <div className="glass-panel rounded-[18px] p-4 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[14px] font-semibold text-slate-900">筛选视图</h2>
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="text-[13px] font-medium text-[#1D4ED8] hover:underline flex items-center gap-1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              重置
-            </button>
-          )}
-        </div>
+    <aside
+      style={{ width }}
+      className="shrink-0 h-full monet-pane-sub flex flex-col overflow-hidden select-none"
+    >
+      <div className="px-3 py-2 border-b border-[#DCE4EE] flex items-center justify-between shrink-0">
+        <span className="text-[13px] font-semibold text-[#182230]">情报筛选</span>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="text-[13px] font-medium text-[#4663AC] hover:underline flex items-center gap-1"
+          >
+            <RotateCcw className="w-3 h-3" />
+            重置
+          </button>
+        )}
+      </div>
 
+      <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
         {/* Channels */}
-        <div className="space-y-1">
-          <div className="text-[13px] font-medium text-slate-500 mb-1">频道</div>
+        <div className="space-y-0.5">
           <button
             type="button"
             onClick={() => onChange({ channel: 'all', page: 1 })}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
+            className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] ${
               !filters.channel || filters.channel === 'all'
-                ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold'
-                : 'text-slate-700 hover:bg-white/60'
+                ? 'bg-[#EBF0F9] text-[#4663AC] font-semibold'
+                : 'text-[#445368] hover:bg-[#EDF2F7]'
             }`}
           >
             <span>全部频道</span>
-            <span className="tabular-nums text-slate-500">{facets?.total ?? 0}</span>
+            <span className="tabular-nums text-[#62738A]">{facets?.total ?? 0}</span>
           </button>
           {channels.map((c) => {
             const active = filters.channel === c.id
@@ -115,13 +109,13 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
                 key={c.id}
                 type="button"
                 onClick={() => onChange({ channel: c.id, page: 1 })}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
-                  active ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
+                className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] ${
+                  active ? 'bg-[#EBF0F9] text-[#4663AC] font-semibold' : 'text-[#445368] hover:bg-[#EDF2F7]'
                 }`}
               >
                 <span className="truncate">{c.name}</span>
                 {typeof c.story_count === 'number' && (
-                  <span className="tabular-nums text-slate-500">{c.story_count}</span>
+                  <span className="tabular-nums text-[#62738A]">{c.story_count}</span>
                 )}
               </button>
             )
@@ -129,102 +123,95 @@ export const FilterSidebar: React.FC<Props> = ({ channels, facets, filters, onCh
         </div>
 
         {/* Time range */}
-        <div className="pt-3 border-t border-slate-900/10 space-y-2">
-          <div className="text-[13px] font-medium text-slate-500">时间范围</div>
-          <div className="grid grid-cols-4 gap-1 bg-slate-900/[0.04] p-1 rounded-[10px]">
-            {(
-              [
-                ['24h', '24h'],
-                ['3d', '3天'],
-                ['7d', '7天'],
-                ['all', '全部'],
-              ] as const
-            ).map(([val, label]) => {
-              const active = filters.time_range === val
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => onChange({ time_range: val, page: 1 })}
-                  className={`py-1 rounded-[7px] text-[13px] tabular-nums crisp-transition ${
-                    active ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              )
-            })}
-          </div>
+        <div className="pt-2.5 border-t border-[#DCE4EE] grid grid-cols-4 gap-0.5 bg-[#E6ECF2] p-0.5 rounded-[7px]">
+          {(
+            [
+              ['24h', '24h'],
+              ['3d', '3天'],
+              ['7d', '7天'],
+              ['all', '全部'],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => onChange({ time_range: val, page: 1 })}
+              className={`py-1 rounded-[5px] text-[13px] tabular-nums crisp-transition ${
+                filters.time_range === val
+                  ? 'bg-[#FAFCFE] text-[#4663AC] font-semibold shadow-sm'
+                  : 'text-[#445368] hover:text-[#182230]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* Quick conditions */}
-        <div className="pt-3 border-t border-slate-900/10 space-y-1">
-          <div className="text-[13px] font-medium text-slate-500 mb-1">快捷条件</div>
+        {/* Quick filters */}
+        <div className="pt-2.5 border-t border-[#DCE4EE] space-y-0.5">
           <button
             type="button"
             onClick={() => onChange({ has_image: !filters.has_image, page: 1 })}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
-              filters.has_image ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
+            className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] ${
+              filters.has_image ? 'bg-[#EBF0F9] text-[#4663AC] font-semibold' : 'text-[#445368] hover:bg-[#EDF2F7]'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <ImageIcon className="w-4 h-4" /> 仅看带配图
+            <span className="flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5" /> 仅看带图
             </span>
-            <span className="tabular-nums text-slate-500">{facets?.with_images ?? 0}</span>
+            <span className="tabular-nums text-[#62738A]">{facets?.with_images ?? 0}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onChange({ only_multi_source: !filters.only_multi_source, page: 1 })}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
-              filters.only_multi_source ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
+            className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] ${
+              filters.only_multi_source ? 'bg-[#F8EFE6] text-[#B8743B] font-semibold' : 'text-[#445368] hover:bg-[#EDF2F7]'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <Flame className="w-4 h-4" /> 多源热点
+            <span className="flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5" /> 多源热点
             </span>
-            <span className="tabular-nums text-slate-500">{facets?.multi_source ?? 0}</span>
+            <span className="tabular-nums text-[#62738A]">{facets?.multi_source ?? 0}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onChange({ bookmarked_only: !filters.bookmarked_only, page: 1 })}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[13px] crisp-transition ${
-              filters.bookmarked_only ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] font-semibold' : 'text-slate-700 hover:bg-white/60'
+            className={`w-full flex items-center justify-between px-2 py-1 rounded-[6px] text-[13px] ${
+              filters.bookmarked_only ? 'bg-[#F8EFE6] text-[#B8743B] font-semibold' : 'text-[#445368] hover:bg-[#EDF2F7]'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <Bookmark className="w-4 h-4" /> 已收藏
+            <span className="flex items-center gap-1.5">
+              <Bookmark className="w-3.5 h-3.5" /> 已收藏
             </span>
-            <span className="tabular-nums text-slate-500">{facets?.bookmarked ?? 0}</span>
+            <span className="tabular-nums text-[#62738A]">{facets?.bookmarked ?? 0}</span>
           </button>
 
-          <div className="grid grid-cols-3 gap-1 bg-slate-900/[0.04] p-1 rounded-[10px] mt-2">
+          <div className="grid grid-cols-3 gap-0.5 bg-[#E6ECF2] p-0.5 rounded-[7px] mt-1.5">
             {(
               [
                 ['all', '全部'],
                 ['unpublished', '未发'],
                 ['published', '已发'],
               ] as const
-            ).map(([val, lbl]) => {
-              const active = filters.publish_state === val
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => onChange({ publish_state: val, page: 1 })}
-                  className={`py-1 rounded-[7px] text-[13px] crisp-transition ${
-                    active ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              )
-            })}
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onChange({ publish_state: val, page: 1 })}
+                className={`py-0.5 rounded-[5px] text-[13px] crisp-transition ${
+                  filters.publish_state === val
+                    ? 'bg-[#FAFCFE] text-[#3F7D63] font-semibold shadow-sm'
+                    : 'text-[#445368]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Facets */}
         <FacetGroup
           title="国家与地区"
           items={facets?.countries || []}

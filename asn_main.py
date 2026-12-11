@@ -27,6 +27,7 @@ from asn_publishers.bilibili import bilibili_publisher
 from asn_scheduler import (
     cancel_update,
     get_status,
+    reload_schedule,
     run_update,
     start_scheduler,
     stop_scheduler,
@@ -335,9 +336,26 @@ async def api_refresh_launches():
 # ============================================================
 @app.get("/api/notams")
 async def api_list_notams():
+    ar = config.get_autorouter_credentials()
     return JSONResponse(content={
         "notams": db.list_notams(),
         "launch_sites": asn_notam.LAUNCH_SITES,
+        "has_china_fir_auth": bool(ar.get("email")),
+    })
+
+
+@app.get("/api/stations")
+async def api_live_stations():
+    stations = await asn_notam.fetch_live_stations()
+    return JSONResponse(content={"stations": stations})
+
+
+@app.get("/api/rsshub/presets")
+async def api_rsshub_presets():
+    cfg = config.get_ai_config()
+    return JSONResponse(content={
+        "rsshub_base": cfg.get("rsshub_base", "https://rsshub.app"),
+        "presets": config.RSSHUB_PRESETS,
     })
 
 
@@ -356,19 +374,18 @@ async def api_parse_notam(data: dict):
     raw_text = (data.get("raw_text") or "").strip()
     if not raw_text:
         return JSONResponse(status_code=400, content={"ok": False, "message": "请粘贴原始航警或 NOTAM 报文"})
-    parsed = asn_notam.parse_notam_text(
+    parsed_list = asn_notam.parse_multi_notams(
         raw_text=raw_text,
         title=(data.get("title") or "").strip(),
-        code=(data.get("code") or "").strip(),
         region=(data.get("region") or "手动解析").strip(),
     )
-    if not parsed["polygons"]:
+    if not parsed_list:
         return JSONResponse(
             status_code=400,
             content={"ok": False, "message": "未能从报文中解析出有效经纬度多边形（支持 N281500E1082000、28-15.5N 108-20.3E 或十进制度）"},
         )
-    saved = db.add_manual_notam(parsed)
-    return JSONResponse(content={"ok": True, "notam": saved})
+    saved_items = [db.add_manual_notam(p) for p in parsed_list]
+    return JSONResponse(content={"ok": True, "count": len(saved_items), "notam": saved_items[0], "notams": saved_items})
 
 
 @app.delete("/api/notams/{notam_id}")
@@ -578,6 +595,9 @@ async def save_key(data: dict):
 async def api_get_ai_config():
     cfg = config.get_ai_config()
     cfg["has_key"] = config.has_api_key()
+    ar = config.get_autorouter_credentials()
+    cfg["autorouter_email"] = ar.get("email", "")
+    cfg["has_autorouter"] = bool(ar.get("email") and ar.get("password"))
     return JSONResponse(content=cfg)
 
 
@@ -585,8 +605,15 @@ async def api_get_ai_config():
 async def api_save_ai_config(data: dict):
     if data.get("api_key"):
         config.save_api_key(str(data["api_key"]).strip())
+    if "autorouter_email" in data and "autorouter_password" in data:
+        if data["autorouter_password"] or not data["autorouter_email"]:
+            config.save_autorouter_credentials(str(data["autorouter_email"]), str(data["autorouter_password"]))
     saved = config.save_ai_config(data)
+    reload_schedule()
     saved["has_key"] = config.has_api_key()
+    ar = config.get_autorouter_credentials()
+    saved["autorouter_email"] = ar.get("email", "")
+    saved["has_autorouter"] = bool(ar.get("email") and ar.get("password"))
     return JSONResponse(content={"ok": True, "config": saved})
 
 

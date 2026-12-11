@@ -18,7 +18,6 @@ import { api, mediaUrl } from '../api'
 import type { BiliAccount, NotamItem, Story } from '../types'
 
 interface Props {
-  open: boolean
   stories: Story[]
   notamContext: NotamItem | null
   draftId: string
@@ -26,7 +25,6 @@ interface Props {
   selectedImages: string[]
   candidateImages: string[]
   bili: BiliAccount
-  onClose: () => void
   onContentChange: (v: string) => void
   onSelectedImagesChange: (imgs: string[]) => void
   onAddCandidateImages: (imgs: string[]) => void
@@ -41,16 +39,15 @@ interface Props {
 }
 
 const STYLES = [
-  { id: 'breaking', label: '航天快讯' },
-  { id: 'explainer', label: '硬核科普' },
-  { id: 'daily_digest', label: '航天日报' },
-  { id: 'notam_alert', label: '航警预告' },
+  { id: 'breaking', label: '快讯' },
+  { id: 'explainer', label: '科普' },
+  { id: 'daily_digest', label: '日报' },
+  { id: 'notam_alert', label: '航警' },
 ]
 
-const QUICK_TAGS = ['#航天#', '#商业航天#', '#火箭发射#', '#SpaceX#', '#中国航天#', '#深空探测#', '#航警#']
+const QUICK_TAGS = ['#航天#', '#商业航天#', '#火箭发射#', '#SpaceX#', '#中国航天#', '#航警#']
 
 export const StudioPane: React.FC<Props> = ({
-  open,
   stories,
   notamContext,
   draftId,
@@ -58,7 +55,6 @@ export const StudioPane: React.FC<Props> = ({
   selectedImages,
   candidateImages,
   bili,
-  onClose,
   onContentChange,
   onSelectedImagesChange,
   onAddCandidateImages,
@@ -83,7 +79,7 @@ export const StudioPane: React.FC<Props> = ({
 
   const handleRewrite = async () => {
     if (stories.length === 0 && !notamContext) {
-      onToast('请先从列表选择至少一条新闻或航警素材', 'error')
+      onToast('请先选择至少一条新闻或航警素材（快捷键 E 载入）', 'error')
       return
     }
     setRewriting(true)
@@ -96,7 +92,7 @@ export const StudioPane: React.FC<Props> = ({
         notam_id: notamContext?.id,
       })
       onContentChange(res.content)
-      onToast('AI 文案已生成，可自由微调后发布', 'success')
+      onToast('AI 文案已生成', 'success')
     } catch (e: any) {
       onToast(e.message || 'AI 改写失败', 'error')
     } finally {
@@ -117,15 +113,13 @@ export const StudioPane: React.FC<Props> = ({
       }
       if (merged.length > 0) {
         onAddCandidateImages(merged)
-        if (selectedImages.length === 0) {
-          onSelectedImagesChange(merged.slice(0, 3))
-        }
-        onToast(`已从原文提取 ${merged.length} 张候选图片`, 'success')
+        if (selectedImages.length === 0) onSelectedImagesChange(merged.slice(0, 3))
+        onToast(`已提取 ${merged.length} 张原文配图`, 'success')
       } else {
-        onToast('未在原文中提取到更多高清配图', 'info')
+        onToast('未找到更多高清配图', 'info')
       }
     } catch (e: any) {
-      onToast(e.message || '提取图片失败', 'error')
+      onToast(e.message || '提取失败', 'error')
     } finally {
       setExtracting(false)
     }
@@ -144,10 +138,10 @@ export const StudioPane: React.FC<Props> = ({
       if (added.length) {
         onAddCandidateImages(added)
         onSelectedImagesChange([...selectedImages, ...added].slice(0, 9))
-        onToast(`已上传 ${added.length} 张本地图片`, 'success')
+        onToast(`已上传 ${added.length} 张图片`, 'success')
       }
     } catch (err: any) {
-      onToast(err.message || '上传图片失败', 'error')
+      onToast(err.message || '上传失败', 'error')
     } finally {
       setUploading(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -159,7 +153,7 @@ export const StudioPane: React.FC<Props> = ({
       onSelectedImagesChange(selectedImages.filter((u) => u !== url))
     } else {
       if (selectedImages.length >= 9) {
-        onToast('B站图文动态最多支持 9 张图片', 'info')
+        onToast('最多支持 9 张配图', 'info')
         return
       }
       onSelectedImagesChange([...selectedImages, url])
@@ -175,10 +169,7 @@ export const StudioPane: React.FC<Props> = ({
   }
 
   const handleSaveDraft = async () => {
-    if (!content.trim() && selectedImages.length === 0) {
-      onToast('内容和图片均为空，无需保存', 'info')
-      return
-    }
+    if (!content.trim() && selectedImages.length === 0) return
     setSaving(true)
     try {
       const firstLine = content.trim().split('\n')[0]?.slice(0, 40) || stories[0]?.title_zh || '航天动态草稿'
@@ -192,9 +183,9 @@ export const StudioPane: React.FC<Props> = ({
         status: 'draft',
       })
       onDraftSaved(res.draft.id)
-      onToast('已存入草稿箱', 'success')
+      onToast('已存草稿', 'success')
     } catch (e: any) {
-      onToast(e.message || '保存草稿失败', 'error')
+      onToast(e.message || '保存失败', 'error')
     } finally {
       setSaving(false)
     }
@@ -206,7 +197,7 @@ export const StudioPane: React.FC<Props> = ({
       return
     }
     if (!content.trim()) {
-      onToast('请先输入或由 AI 生成动态文案', 'error')
+      onToast('正文不能为空', 'error')
       return
     }
     setPublishing(true)
@@ -218,7 +209,7 @@ export const StudioPane: React.FC<Props> = ({
         draft_id: draftId || undefined,
         title: content.trim().split('\n')[0]?.slice(0, 40),
       })
-      onToast(`已发布至 B站动态（附 ${res.uploaded_count} 张配图）`, 'success')
+      onToast(`已发布至 B站动态（附 ${res.uploaded_count} 图）`, 'success')
       onPublished(res.publish_url)
     } catch (e: any) {
       onToast(e.message || '发布失败', 'error')
@@ -228,263 +219,197 @@ export const StudioPane: React.FC<Props> = ({
   }
 
   return (
-    <aside
-      aria-label="B站创作台"
-      className={`fixed top-[72px] right-4 bottom-4 w-[min(92vw,456px)] glass-elevated rounded-[20px] flex flex-col overflow-hidden z-20 crisp-transition ${
-        open ? 'translate-x-0 opacity-100 pointer-events-auto' : 'translate-x-[108%] opacity-0 pointer-events-none'
-      }`}
-    >
-      {/* Header */}
-      <div className="px-5 py-3.5 border-b border-slate-900/10 flex items-center justify-between shrink-0">
-        <h2 className="text-[15px] font-semibold text-slate-900">B站图文动态创作台</h2>
-        <div className="flex items-center gap-1.5">
+    <section aria-label="B站图文动态创作台" className="monet-pane flex flex-col overflow-hidden h-full">
+      {/* Compact Header */}
+      <div className="px-3 py-1.5 border-b border-[#DCE4EE] bg-[#F4F7FA] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold text-[#182230]">B站动态创作台</span>
+          <span className="text-[13px] tabular-nums text-[#62738A]">
+            {stories.length} 素材 · {selectedImages.length}/9 图
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          {stories.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExtractMoreImages}
+              disabled={extracting}
+              className="px-2 py-0.5 rounded-[6px] text-[13px] text-[#4663AC] hover:bg-[#EBF0F9] flex items-center gap-1"
+            >
+              {extracting ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+              抓图
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPreviewMode((p) => !p)}
-            className={`px-2.5 py-1 rounded-[8px] text-[13px] font-medium flex items-center gap-1 crisp-transition ${
-              previewMode ? 'bg-[#1D4ED8]/10 text-[#1D4ED8]' : 'text-slate-600 hover:bg-slate-900/5'
+            className={`px-2 py-0.5 rounded-[6px] text-[13px] flex items-center gap-1 ${
+              previewMode ? 'bg-[#EBF0F9] text-[#4663AC] font-medium' : 'text-[#445368] hover:bg-[#EDF2F7]'
             }`}
           >
-            <Eye className="w-4 h-4" />
-            {previewMode ? '返回编辑' : '预览'}
+            <Eye className="w-3.5 h-3.5" />
+            {previewMode ? '编辑' : '预览'}
           </button>
           {(stories.length > 0 || content || selectedImages.length > 0 || notamContext) && (
             <button
               type="button"
               onClick={onClearAll}
-              className="p-1.5 rounded-[8px] text-slate-500 hover:text-[#BE123C] hover:bg-rose-50"
-              aria-label="清空创作台"
-              title="清空创作台"
+              className="p-1 rounded-[6px] text-[#62738A] hover:text-[#B84A5E] hover:bg-[#F9ECEF]"
+              title="清空"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-[8px] text-slate-500 hover:text-slate-900 hover:bg-slate-900/5"
-            aria-label="收起创作台"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-        {/* Loaded Material */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[13px] text-slate-600">
-            <span>
-              已载入素材 <span className="tabular-nums font-medium text-slate-900">{stories.length}</span> 条
-              {notamContext ? ' + 航警 1 条' : ''}
-            </span>
-            {stories.length > 0 && (
-              <button
-                type="button"
-                onClick={handleExtractMoreImages}
-                disabled={extracting}
-                className="text-[#1D4ED8] font-medium hover:underline flex items-center gap-1 disabled:opacity-50"
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {/* Loaded Material Strip */}
+        {(stories.length > 0 || notamContext) && (
+          <div className="flex flex-wrap gap-1.5">
+            {stories.map((s) => (
+              <span
+                key={s.story_id}
+                className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-[6px] bg-[#F4F7FA] border border-[#DCE4EE] text-[13px] text-[#182230]"
               >
-                {extracting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
-                抓取原文配图
-              </button>
+                <span className="truncate max-w-[200px]">{s.title_zh || s.title}</span>
+                <button type="button" onClick={() => onRemoveStory(s.story_id)} className="text-[#62738A] hover:text-[#B84A5E]">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))}
+            {notamContext && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#F8EFE6] border border-[#E7D4C0] text-[13px] text-[#B8743B]">
+                <span className="truncate max-w-[180px]">航警：{notamContext.code || notamContext.title}</span>
+                <button type="button" onClick={onClearNotam}><X className="w-3.5 h-3.5" /></button>
+              </span>
             )}
           </div>
+        )}
 
-          {stories.length === 0 && !notamContext ? (
-            <p className="text-[13px] text-slate-500 py-2">
-              点击左侧新闻中的「载入创作台」，或勾选多条新闻合并生成今日航天日报。
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-900/8 max-h-32 overflow-y-auto">
-              {stories.map((s) => (
-                <div key={s.story_id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
-                  <span className="truncate font-medium text-slate-800">{s.title_zh || s.title}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveStory(s.story_id)}
-                    className="shrink-0 text-slate-400 hover:text-[#BE123C]"
-                    aria-label="移除素材"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-              {notamContext && (
-                <div className="flex items-center justify-between gap-2 py-2 text-[13px] text-[#B45309]">
-                  <span className="truncate font-medium">航警：{notamContext.title}</span>
-                  <button type="button" onClick={onClearNotam} className="shrink-0 hover:text-[#BE123C]">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* AI Copywriter */}
-        <div className="pt-4 border-t border-slate-900/10 space-y-2.5">
-          <div className="flex items-center gap-1 bg-slate-900/[0.04] p-1 rounded-[10px]">
+        {/* AI Rewrite Bar */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex bg-[#E6ECF2] p-0.5 rounded-[7px]">
             {STYLES.map((st) => (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => setStyle(st.id)}
-                className={`flex-1 py-1.5 rounded-[7px] text-[13px] crisp-transition ${
-                  style === st.id ? 'bg-white text-[#1D4ED8] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                className={`px-2 py-0.5 rounded-[5px] text-[13px] crisp-transition ${
+                  style === st.id ? 'bg-[#FAFCFE] text-[#4663AC] font-semibold shadow-sm' : 'text-[#445368]'
                 }`}
               >
                 {st.label}
               </button>
             ))}
           </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={customPrompt}
-              onChange={(e) => setCustomPrompt(e.target.value)}
-              placeholder="可选：补充改写要求（如更简洁、突出对比）"
-              className="flex-1 text-[13px] px-3 py-2 rounded-[10px] glass-input"
-            />
-            <button
-              type="button"
-              onClick={handleRewrite}
-              disabled={rewriting}
-              className="px-3.5 py-2 rounded-[10px] text-[13px] font-medium bg-[#1D4ED8] hover:bg-[#1E40AF] text-white disabled:opacity-50 flex items-center gap-1.5 shrink-0 crisp-transition"
-            >
-              {rewriting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              AI 改写
-            </button>
-          </div>
+          <input
+            type="text"
+            value={customPrompt}
+            onChange={(e) => setCustomPrompt(e.target.value)}
+            placeholder="补充要求（可选）"
+            className="flex-1 min-w-[100px] px-2.5 py-1 rounded-[7px] text-[13px] monet-input"
+          />
+          <button
+            type="button"
+            onClick={handleRewrite}
+            disabled={rewriting}
+            className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#4663AC] hover:bg-[#375194] text-white disabled:opacity-50 flex items-center gap-1 shrink-0"
+          >
+            {rewriting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            AI 改写
+          </button>
         </div>
 
-        {/* Editor or Bilibili Preview */}
+        {/* Editor or Preview */}
         {previewMode ? (
-          <div className="pt-4 border-t border-slate-900/10 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-[13px] font-semibold text-slate-700 overflow-hidden">
+          <div className="p-3 rounded-[9px] bg-[#F4F7FA] border border-[#DCE4EE] space-y-2.5">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-[#DCE4EE] flex items-center justify-center text-[13px] font-semibold text-[#445368] overflow-hidden">
                 {bili.face ? <img src={mediaUrl(bili.face)} alt="" className="w-full h-full object-cover" /> : 'UP'}
               </div>
-              <div>
-                <div className="text-[14px] font-semibold text-slate-900">{bili.uname || '你的 B站账号'}</div>
-                <div className="text-[13px] text-slate-500">刚刚 · 图文动态预览</div>
+              <div className="text-[13px]">
+                <div className="font-semibold text-[#182230]">{bili.uname || '你的 B站账号'}</div>
+                <div className="text-[#62738A]">刚刚 · 图文动态预览</div>
               </div>
             </div>
-            <div className="text-[14px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words">
-              {content || '尚未输入动态正文'}
+            <div className="text-[14px] leading-relaxed text-[#182230] whitespace-pre-wrap break-words">
+              {content || '尚未输入文案'}
             </div>
             {selectedImages.length > 0 && (
-              <div
-                className={`grid gap-2 ${
-                  selectedImages.length === 1
-                    ? 'grid-cols-1'
-                    : selectedImages.length <= 4
-                    ? 'grid-cols-2'
-                    : 'grid-cols-3'
-                }`}
-              >
+              <div className={`grid gap-1.5 ${selectedImages.length === 1 ? 'grid-cols-1' : 'grid-cols-3'}`}>
                 {selectedImages.map((u, i) => (
-                  <img
-                    key={u + i}
-                    src={mediaUrl(u)}
-                    alt=""
-                    className="w-full aspect-[3/2] object-cover rounded-[10px]"
-                  />
+                  <img key={u + i} src={mediaUrl(u)} alt="" className="w-full aspect-[3/2] object-cover rounded-[7px]" />
                 ))}
               </div>
             )}
           </div>
         ) : (
-          <div className="pt-4 border-t border-slate-900/10 space-y-2">
-            <div className="flex items-center justify-between text-[13px] text-slate-600">
-              <span>动态正文</span>
-              <span className="tabular-nums text-slate-500">{content.length} / 2000</span>
-            </div>
+          <div className="space-y-1.5">
             <textarea
-              rows={9}
+              rows={6}
               value={content}
               onChange={(e) => onContentChange(e.target.value)}
-              placeholder="点击上方「AI 改写」生成 B站纯文本动态，或直接在此编辑..."
-              className="w-full rounded-[12px] p-3 text-[14px] leading-relaxed glass-input resize-y"
+              placeholder="选中新闻按 E 载入，或点「AI 改写」生成 B站动态纯文本..."
+              className="w-full rounded-[8px] p-2.5 text-[14px] leading-relaxed monet-input resize-y"
             />
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              {QUICK_TAGS.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => onContentChange(content + (content.endsWith(' ') || !content ? '' : ' ') + tag)}
-                  className="px-2 py-0.5 rounded-[6px] text-[13px] text-slate-600 hover:text-[#1D4ED8] hover:bg-[#1D4ED8]/10 crisp-transition"
-                >
-                  {tag}
-                </button>
-              ))}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1 flex-wrap">
+                {QUICK_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onContentChange(content + (content.endsWith(' ') || !content ? '' : ' ') + tag)}
+                    className="px-1.5 py-0.5 rounded-[5px] text-[13px] text-[#445368] hover:text-[#4663AC] hover:bg-[#EBF0F9]"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[13px] tabular-nums text-[#62738A]">{content.length}/2000</span>
             </div>
           </div>
         )}
 
-        {/* Images Deck */}
-        <div className="pt-4 border-t border-slate-900/10 space-y-3">
-          <div className="flex items-center justify-between text-[13px] text-slate-600">
-            <span>
-              已选配图 <span className="tabular-nums font-semibold text-slate-900">{selectedImages.length}/9</span>
-            </span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onGoToNotamMap}
-                className="text-slate-700 hover:text-[#1D4ED8] font-medium flex items-center gap-1"
-              >
-                <MapIcon className="w-3.5 h-3.5" />
-                航警截图
+        {/* Image Strip */}
+        <div className="space-y-2 pt-2 border-t border-[#DCE4EE]">
+          <div className="flex items-center justify-between text-[13px] text-[#445368]">
+            <span>已选配图 ({selectedImages.length}/9)</span>
+            <div className="flex items-center gap-2.5">
+              <button type="button" onClick={onGoToNotamMap} className="hover:text-[#4663AC] flex items-center gap-1">
+                <MapIcon className="w-3.5 h-3.5" /> 航警图
               </button>
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="text-[#1D4ED8] font-medium hover:underline flex items-center gap-1"
+                className="text-[#4663AC] font-medium hover:underline flex items-center gap-1"
               >
                 {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                上传图片
+                上传
               </button>
               <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleUploadFile} />
             </div>
           </div>
 
           {selectedImages.length > 0 && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               {selectedImages.map((u, idx) => (
-                <div key={u + idx} className="relative group rounded-[10px] overflow-hidden aspect-[3/2] bg-slate-200">
+                <div key={u + idx} className="relative group rounded-[7px] overflow-hidden aspect-[3/2] bg-[#E6ECF2]">
                   <img src={mediaUrl(u)} alt="" className="w-full h-full object-cover" />
-                  <span className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-[#1D4ED8] text-white text-[13px] tabular-nums font-semibold flex items-center justify-center shadow-sm">
+                  <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-[#4663AC] text-white text-[12px] tabular-nums font-semibold flex items-center justify-center">
                     {idx + 1}
                   </span>
-                  <div className="absolute inset-x-0 bottom-0 bg-slate-900/70 opacity-0 group-hover:opacity-100 crisp-transition flex items-center justify-around py-1">
-                    <button
-                      type="button"
-                      onClick={() => moveImage(idx, -1)}
-                      disabled={idx === 0}
-                      className="p-0.5 text-white disabled:opacity-30"
-                      aria-label="前移"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
+                  <div className="absolute inset-x-0 bottom-0 bg-[#182230]/75 opacity-0 group-hover:opacity-100 crisp-transition flex items-center justify-around py-0.5">
+                    <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} className="p-0.5 text-white disabled:opacity-30">
+                      <ArrowLeft className="w-3 h-3" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleImage(u)}
-                      className="p-0.5 text-rose-300"
-                      aria-label="移除"
-                    >
-                      <X className="w-3.5 h-3.5" />
+                    <button type="button" onClick={() => toggleImage(u)} className="p-0.5 text-rose-300">
+                      <X className="w-3 h-3" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => moveImage(idx, 1)}
-                      disabled={idx === selectedImages.length - 1}
-                      className="p-0.5 text-white disabled:opacity-30"
-                      aria-label="后移"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" />
+                    <button type="button" onClick={() => moveImage(idx, 1)} disabled={idx === selectedImages.length - 1} className="p-0.5 text-white disabled:opacity-30">
+                      <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
@@ -493,57 +418,53 @@ export const StudioPane: React.FC<Props> = ({
           )}
 
           {candidateImages.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[13px] text-slate-500">候选配图（点击选择）</div>
-              <div className="grid grid-cols-4 gap-2">
-                {candidateImages.map((u) => {
-                  const picked = selectedImages.includes(u)
-                  return (
-                    <button
-                      key={u}
-                      type="button"
-                      onClick={() => toggleImage(u)}
-                      className={`relative rounded-[8px] overflow-hidden aspect-[3/2] crisp-transition ${
-                        picked ? 'ring-2 ring-[#1D4ED8]' : 'opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <img src={mediaUrl(u)} alt="" loading="lazy" className="w-full h-full object-cover" />
-                      {picked && (
-                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {candidateImages.map((u) => {
+                const picked = selectedImages.includes(u)
+                return (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => toggleImage(u)}
+                    className={`relative rounded-[6px] overflow-hidden aspect-[3/2] ${
+                      picked ? 'ring-2 ring-[#4663AC]' : 'opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={mediaUrl(u)} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    {picked && (
+                      <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#4663AC] text-white flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
       </div>
 
       {/* Footer */}
-      <div className="px-5 py-3.5 border-t border-slate-900/10 bg-white/50 flex items-center gap-2.5 shrink-0">
+      <div className="px-3 py-2 border-t border-[#DCE4EE] bg-[#F4F7FA] flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={handleSaveDraft}
           disabled={saving}
-          className="px-4 py-2 rounded-[10px] text-[14px] font-medium bg-white/85 border border-slate-900/12 text-slate-700 hover:bg-white flex items-center gap-1.5 crisp-transition"
+          className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FAFCFE] border border-[#C5D2E0] text-[#445368] hover:text-[#182230] flex items-center gap-1"
         >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           存草稿
         </button>
-
         <button
           type="button"
           onClick={handlePublish}
           disabled={publishing}
-          className="flex-1 py-2 px-4 rounded-[10px] text-[14px] font-semibold bg-[#1D4ED8] hover:bg-[#1E40AF] text-white shadow-sm disabled:opacity-50 flex items-center justify-center gap-1.5 crisp-transition"
+          className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#4663AC] hover:bg-[#375194] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
         >
-          {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           {bili.logged_in ? '发布到 B站动态' : '绑定 B站后发布'}
         </button>
       </div>
-    </aside>
+    </section>
   )
 }

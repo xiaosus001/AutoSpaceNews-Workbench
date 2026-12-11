@@ -1,15 +1,18 @@
 """
-ASN 2.0 - 航天航警（NOTAM / NGA 海警落区）抓取与坐标解析模块
-参考开源方案 PyNotam 与 rtphokie/map_space_notams_notmars：
-1. 自动抓取 NGA Maritime Safety Information (MSI) 全球海事安全广播（免费开放 JSON API）中的航天发射/残骸落区/溅落禁航区
-2. 通用航警报文解析器：支持中国民航 NOTAM（N281500E1082000 / N2815E10820）、NGA 度分格式（28-15.5N 108-20.3E）、十进制度及圆形禁区
-3. 自动匹配全球主要航天发射场并计算方位与距离
+ASN 2.5 - 航天航警（FAA TFR + 中国 9 大 FIR Autorouter + NGA 海警）与空间站实时态势引擎
+1. FAA 官方 SPACE OPERATIONS & 航天相关 HAZARDS TFR（XML 精确多边形）
+2. 中国 9 大飞行情报区（ZBPE/ZGZU/ZJSA/ZPKM/ZLHW/ZSHA/ZHWH/ZWUQ/ZYSH）Autorouter 免费账号直连
+3. NGA 海事安全广播分海区容错拉取
+4. 支持单条与批量多段原始 NOTAM/海警文本解析，并自动匹配最近发射场与估计方位角（°）
+5. 基于 CelesTrak 公开 GP 星历实时推算 ISS（国际空间站）与 CSS（中国天宫空间站）星下点坐标
 """
 import hashlib
+import json
 import logging
 import math
 import re
-from datetime import datetime
+import time
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -22,15 +25,20 @@ logger = logging.getLogger(__name__)
 _NGA_MSI_URL = "https://msi.nga.mil/api/publications/broadcast-warn"
 _FAA_TFR_LIST_URL = "https://tfr.faa.gov/tfrapi/exportTfrList"
 _FAA_TFR_XML_URL = "https://tfr.faa.gov/download/detail_{nid}.xml"
+_AUTOROUTER_TOKEN_URL = "https://api.autorouter.aero/v1.0/oauth2/token"
+_AUTOROUTER_NOTAM_URL = "https://api.autorouter.aero/v1.0/notam"
+_CELESTRAK_STATIONS_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json"
+
+_CHINA_FIRS = ["ZGZU", "ZJSA", "ZPKM", "ZLHW", "ZBPE", "ZSHA", "ZHWH", "ZWUQ", "ZYSH"]
 
 _SPACE_HAZARD_KEYWORDS = (
     "ROCKET", "SPACE", "LAUNCH", "AEROSPACE", "DEBRIS", "SPLASHDOWN",
     "BOOSTER", "RE-ENTRY", "REENTRY", "PAYLOAD", "SATELLITE", "FAIRING",
     "HAZARDOUS OPERATIONS", "FALLING", "UNMANNED", "MISSILE", "STAGE",
+    "TEMPORARY DANGER AREA", "TEMPORARY RESTRICTED AREA",
     "航天", "火箭", "落区", "残骸", "发射", "卫星", "禁航", "临时危险区",
 )
 
-# 全球主要航天发射场坐标（供地图标注与落区自动关联）
 LAUNCH_SITES: List[Dict[str, Any]] = [
     {"id": "wenchang", "name": "文昌航天发射场 / 海南商发", "country": "中国", "lat": 19.6145, "lon": 110.9510},
     {"id": "jiuquan", "name": "酒泉卫星发射中心", "country": "中国", "lat": 40.9606, "lon": 100.2983},
@@ -59,15 +67,26 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(min(1.0, math.sqrt(a)))
 
 
+def _bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return int((math.degrees(math.atan2(y, x)) + 360) % 360)
+
+
 def find_nearest_launch_site(lat: float, lon: float) -> str:
-    best_name = ""
+    best_site = None
     best_dist = 1e9
     for s in LAUNCH_SITES:
         d = _haversine_km(lat, lon, s["lat"], s["lon"])
         if d < best_dist:
             best_dist = d
-            best_name = f"{s['name']} ({int(d)} km)"
-    return best_name if best_dist < 4500 else ""
+            best_site = s
+    if best_site and best_dist < 4500:
+        az = _bearing_deg(best_site["lat"], best_site["lon"], lat, lon)
+        return f"{best_site['name']} ({int(best_dist)}km · 方位{az}°)"
+    return ""
 
 
 def _dms_to_deg(deg: float, minutes: float = 0.0, seconds: float = 0.0, hemi: str = "N") -> float:
@@ -94,7 +113,6 @@ def _circle_polygon(lat: float, lon: float, radius_km: float, steps: int = 24) -
 def _extract_coords_from_segment(seg: str) -> List[List[float]]:
     coords: List[List[float]] = []
 
-    # Pattern 1: NGA MSI dashed format e.g. 28-15.5N 108-20.3E or 28-15-30N 108-20-15E
     p_nga = re.compile(
         r"(\d{1,2})-(\d{1,2}(?:\.\d+)?)(?:-(\d{1,2}(?:\.\d+)?))?\s*([NS])[\s,;/]+"
         r"(\d{1,3})-(\d{1,2}(?:\.\d+)?)(?:-(\d{1,2}(?:\.\d+)?))?\s*([EW])",
@@ -108,7 +126,6 @@ def _extract_coords_from_segment(seg: str) -> List[List[float]]:
     if coords:
         return coords
 
-    # Pattern 2: ICAO/China compact format N281500E1082000 or N2815E10820 or N281530.5E1082015.2
     p_icao_prefix = re.compile(
         r"([NS])\s*(\d{2})(\d{2})(\d{2}(?:\.\d+)?)?[\s,/\-]*"
         r"([EW])\s*(\d{3})(\d{2})(\d{2}(?:\.\d+)?)?",
@@ -122,7 +139,6 @@ def _extract_coords_from_segment(seg: str) -> List[List[float]]:
     if coords:
         return coords
 
-    # Pattern 3: Suffix compact format 281500N1082000E or 2815N 10820E
     p_icao_suffix = re.compile(
         r"(\d{2})(\d{2})(\d{2})?\s*([NS])[\s,/\-]*"
         r"(\d{3})(\d{2})(\d{2})?\s*([EW])",
@@ -136,7 +152,6 @@ def _extract_coords_from_segment(seg: str) -> List[List[float]]:
     if coords:
         return coords
 
-    # Pattern 4: Degrees/minutes symbols e.g. 28°15'30"N 108°20'15"E
     p_sym = re.compile(
         r"(\d{1,2})°\s*(\d{1,2}(?:\.\d+)?)['′]?\s*(?:(\d{1,2}(?:\.\d+)?)[\"″]?)?\s*([NS])[\s,;]+"
         r"(\d{1,3})°\s*(\d{1,2}(?:\.\d+)?)['′]?\s*(?:(\d{1,2}(?:\.\d+)?)[\"″]?)?\s*([EW])",
@@ -150,7 +165,6 @@ def _extract_coords_from_segment(seg: str) -> List[List[float]]:
     if coords:
         return coords
 
-    # Pattern 5: Decimal degrees e.g. 28.25, 108.33 or N28.25 E108.33
     p_dec = re.compile(
         r"([NS])?\s*(-?\d{1,2}\.\d{2,6})\s*([NS])?[\s,;]+([EW])?\s*(-?\d{1,3}\.\d{2,6})\s*([EW])?",
         re.IGNORECASE,
@@ -171,11 +185,7 @@ def _extract_coords_from_segment(seg: str) -> List[List[float]]:
 
 
 def parse_notam_text(raw_text: str, title: str = "", code: str = "", region: str = "") -> Dict[str, Any]:
-    """
-    解析原始航警/NOTAM/NOTMAR 报文，支持单区或多落区（AREA A / AREA B / 1. / 2.）及圆形禁区。
-    """
     text = (raw_text or "").strip()
-    # Split into sub-areas if markers like AREA A / AREA 1 / A. / B. exist
     segments = re.split(r"(?:\bAREA\s+[A-Z0-9]+\b|\bZONE\s+[A-Z0-9]+\b|\b[A-Z]\.\s+BOUNDED|\b\d\.\s+BOUNDED)", text, flags=re.IGNORECASE)
     if len(segments) <= 1:
         segments = [text]
@@ -184,12 +194,10 @@ def parse_notam_text(raw_text: str, title: str = "", code: str = "", region: str
     for seg in segments:
         pts = _extract_coords_from_segment(seg)
         if len(pts) >= 3:
-            # Remove closing duplicate point if identical to first
             if pts[0] == pts[-1] and len(pts) > 3:
                 pts = pts[:-1]
             polygons.append(pts)
         elif len(pts) == 1:
-            # Check for radius (NM or KM)
             rad_m = re.search(r"(?:RADIUS|WITHIN)\s*(?:OF\s*)?(\d+(?:\.\d+)?)\s*(NM|KM|MILE)", seg, re.IGNORECASE)
             radius_km = 25.0
             if rad_m:
@@ -198,7 +206,6 @@ def parse_notam_text(raw_text: str, title: str = "", code: str = "", region: str
                 radius_km = val * 1.852 if unit == "NM" else (val * 1.609 if unit == "MILE" else val)
             polygons.append(_circle_polygon(pts[0][0], pts[0][1], max(5.0, min(300.0, radius_km))))
 
-    # Fallback: parse entire text as one polygon if splitting lost vertices
     if not polygons:
         all_pts = _extract_coords_from_segment(text)
         if len(all_pts) >= 3:
@@ -208,12 +215,10 @@ def parse_notam_text(raw_text: str, title: str = "", code: str = "", region: str
         elif len(all_pts) == 1:
             polygons.append(_circle_polygon(all_pts[0][0], all_pts[0][1], 25.0))
 
-    # Compute overall centroid
     all_flat = [p for poly in polygons for p in poly]
     center_lat = round(sum(p[0] for p in all_flat) / len(all_flat), 4) if all_flat else None
     center_lon = round(sum(p[1] for p in all_flat) / len(all_flat), 4) if all_flat else None
 
-    # Extract NOTAM code & time windows if present
     if not code:
         m_code = re.search(r"\b([A-Z]\d{4}/\d{2}|HYDROPAC\s+\d+/\d+|HYDROLANT\s+\d+/\d+|NAVAREA\s+[IVX]+\s+\d+/\d+)\b", text, re.IGNORECASE)
         if m_code:
@@ -259,14 +264,32 @@ def parse_notam_text(raw_text: str, title: str = "", code: str = "", region: str
     }
 
 
+def parse_multi_notams(raw_text: str, title: str = "", region: str = "手动解析") -> List[Dict[str, Any]]:
+    """支持一次粘贴多条航警（按空行或 NOTAM 编号头自动拆分）"""
+    chunks = re.split(r"\n\s*\n+(?=(?:[A-Z]\d{4}/\d{2}|HYDROPAC|HYDROLANT|NAVAREA|Q\)|A\)))", (raw_text or "").strip())
+    if len(chunks) <= 1:
+        p = parse_notam_text(raw_text, title=title, region=region)
+        return [p] if p["polygons"] else []
+
+    out = []
+    for idx, ch in enumerate(chunks, 1):
+        sub_title = f"{title} #{idx}" if title else ""
+        p = parse_notam_text(ch, title=sub_title, region=region)
+        if p["polygons"]:
+            out.append(p)
+    if not out:
+        p = parse_notam_text(raw_text, title=title, region=region)
+        if p["polygons"]:
+            out.append(p)
+    return out
+
+
 def _is_aerospace_warning(text: str) -> bool:
     up = (text or "").upper()
     return any(kw in up for kw in _SPACE_HAZARD_KEYWORDS)
 
 
 def _parse_faa_xml_notam(xml_text: str, meta: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """解析 FAA XNOTAM-Update XML 中的精确多边形坐标与时间窗"""
-    # Extract all <Avx> geoLat / geoLong pairs per <AbdMergedArea> or entire doc
     blocks = re.findall(r"<AbdMergedArea[^>]*>(.*?)</AbdMergedArea>", xml_text, flags=re.DOTALL | re.IGNORECASE)
     if not blocks:
         blocks = [xml_text]
@@ -289,7 +312,6 @@ def _parse_faa_xml_notam(xml_text: str, meta: Dict[str, Any]) -> Optional[Dict[s
                 pts = pts[:-1]
             polygons.append(pts)
 
-    # Check circular TFR fallback if no polygon
     if not polygons:
         c_lat = re.search(r"<geoLat[^>]*>\s*([^<\s]+)\s*</geoLat>", xml_text, flags=re.IGNORECASE)
         c_lon = re.search(r"<geoLong[^>]*>\s*([^<\s]+)\s*</geoLong>", xml_text, flags=re.IGNORECASE)
@@ -369,46 +391,89 @@ async def _fetch_faa_space_tfrs(client: httpx.AsyncClient) -> List[Dict[str, Any
     return results
 
 
+async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
+    """若用户配置了免费的 Autorouter.aero 账号，自动拉取中国 9 大飞行情报区的实时航天 NOTAM"""
+    cred = config.get_autorouter_credentials()
+    if not cred.get("email") or not cred.get("password"):
+        return []
+    results: List[Dict[str, Any]] = []
+    try:
+        tok_resp = await client.post(
+            _AUTOROUTER_TOKEN_URL,
+            data={
+                "grant_type": "client_credentials",
+                "client_id": cred["email"],
+                "client_secret": cred["password"],
+            },
+        )
+        tok_resp.raise_for_status()
+        access_token = tok_resp.json().get("access_token")
+        if not access_token:
+            return []
+
+        headers = {"Authorization": f"Bearer {access_token}"}
+        for fir in _CHINA_FIRS:
+            try:
+                r = await client.get(
+                    _AUTOROUTER_NOTAM_URL,
+                    params={"itemas": json.dumps([fir]), "offset": 0, "limit": 100},
+                    headers=headers,
+                )
+                if r.status_code != 200:
+                    continue
+                for row in r.json().get("rows", []):
+                    iteme = str(row.get("iteme") or "")
+                    if not _is_aerospace_warning(iteme):
+                        continue
+                    code = f"{row.get('series', '')}{row.get('number', '')}/{str(row.get('year', ''))[-2:]}".strip()
+                    parsed = parse_notam_text(iteme, code=code, region=f"中国 FIR {fir}")
+                    if not parsed["polygons"]:
+                        continue
+                    site_hint = parsed["nearest_site"].split(" (")[0] if parsed["nearest_site"] else fir
+                    parsed["id"] = "cn_" + hashlib.md5(f"{fir}:{code}".encode("utf-8")).hexdigest()[:12]
+                    parsed["source_type"] = "china_fir"
+                    parsed["title"] = f"[中国航警] {site_hint} · {code}"
+                    if row.get("startvalidity"):
+                        parsed["valid_from"] = datetime.fromtimestamp(int(row["startvalidity"]), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                    if row.get("endvalidity"):
+                        parsed["valid_to"] = datetime.fromtimestamp(int(row["endvalidity"]), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                    parsed["created_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    results.append(parsed)
+            except Exception as e:
+                logger.debug(f"China FIR {fir} skipped: {e}")
+        logger.info(f"China FIR Autorouter aerospace NOTAMs fetched: {len(results)}")
+    except Exception as e:
+        logger.warning(f"Autorouter China FIR fetch failed: {e}")
+    return results
+
+
 async def fetch_auto_notams() -> List[Dict[str, Any]]:
-    """
-    自动并行抓取：
-    1. FAA 官方 SPACE OPERATIONS 航天禁飞区（XNOTAM XML 精确多边形）
-    2. NGA Maritime Safety Information (MSI) 全球航天发射/落区/溅落海警通告
-    """
     parsed_list: List[Dict[str, Any]] = []
-    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=25.0)) as client:
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=20.0)) as client:
         # 1. FAA Space Operations TFRs
         faa_items = await _fetch_faa_space_tfrs(client)
         parsed_list.extend(faa_items)
 
-        # 2. NGA MSI Global Maritime Broadcast Warnings
+        # 2. China 9-FIR Autorouter (if configured)
+        cn_items = await _fetch_china_fir_autorouter(client)
+        parsed_list.extend(cn_items)
+
+        # 3. NGA MSI Global Maritime Broadcast Warnings
         try:
             resp = await client.get(_NGA_MSI_URL, params={"output": "json", "status": "A"})
             resp.raise_for_status()
             data = resp.json()
             warnings = data.get("broadcast-warn") or data.get("results") or []
-
             for w in warnings:
                 txt = str(w.get("text") or "")
                 if not _is_aerospace_warning(txt):
                     continue
                 nav_area = str(w.get("navArea") or "NGA")
-                msg_num = str(w.get("msgNumber") or "")
-                msg_year = str(w.get("msgYear") or "")
-                code = f"NAVAREA {nav_area} {msg_num}/{msg_year}".strip()
-                subregion = str(w.get("subregion") or nav_area)
-                parsed = parse_notam_text(txt, code=code, region=f"NGA {nav_area} ({subregion})")
+                code = f"NAVAREA {nav_area} {w.get('msgNumber', '')}/{w.get('msgYear', '')}".strip()
+                parsed = parse_notam_text(txt, code=code, region=f"NGA {nav_area}")
                 if not parsed["polygons"]:
                     continue
-                if "SPLASHDOWN" in txt.upper():
-                    tag = "航天器溅落区"
-                elif "DEBRIS" in txt.upper() or "FALLING" in txt.upper():
-                    tag = "火箭残骸落区"
-                elif "ROCKET" in txt.upper() or "LAUNCH" in txt.upper() or "SPACE" in txt.upper():
-                    tag = "火箭发射禁航区"
-                else:
-                    tag = "航天/危险作业区"
-
+                tag = "航天器溅落区" if "SPLASHDOWN" in txt.upper() else ("火箭残骸落区" if "DEBRIS" in txt.upper() else "火箭发射禁航区")
                 site_hint = parsed["nearest_site"].split(" (")[0] if parsed["nearest_site"] else f"NAVAREA {nav_area}"
                 parsed["title"] = f"[{tag}] {site_hint} · {code}"
                 parsed["id"] = "nga_" + hashlib.md5(f"{code}:{txt[:80]}".encode("utf-8")).hexdigest()[:12]
@@ -417,10 +482,117 @@ async def fetch_auto_notams() -> List[Dict[str, Any]]:
                 parsed["valid_to"] = str(w.get("cancelDate") or parsed["valid_to"])
                 parsed["created_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 parsed_list.append(parsed)
-            logger.info(f"NGA MSI aerospace NOTMARs fetched: {len(parsed_list) - len(faa_items)}")
         except Exception as e:
-            logger.warning(f"NGA MSI fetch skipped (will retry next cycle): {e}")
+            logger.warning(f"NGA MSI fetch skipped: {e}")
 
     db.save_auto_notams(parsed_list)
     logger.info(f"Total auto aerospace NOTAM/NOTMAR saved: {len(parsed_list)}")
     return parsed_list
+
+
+# ============================================================
+# 空间站实时星下点推算（ISS 国际空间站 + CSS 中国天宫空间站）
+# ============================================================
+_stations_cache: Dict[str, Any] = {"ts": 0.0, "data": []}
+
+
+def _gmst_rad(unix_ts: float) -> float:
+    jd = unix_ts / 86400.0 + 2440587.5
+    d = jd - 2451545.0
+    gmst_deg = (280.46061837 + 360.98564736629 * d) % 360.0
+    return math.radians(gmst_deg)
+
+
+def _propagate_gp_subpoint(gp: Dict[str, Any], target_ts: float) -> Tuple[float, float, float]:
+    """基于 CelesTrak OMM/GP 轨道根数推算近圆轨道空间站当前星下点（经纬度与轨高 km）"""
+    epoch_str = str(gp.get("EPOCH") or "")
+    dt_epoch = datetime.fromisoformat(epoch_str.replace("Z", "+00:00"))
+    if dt_epoch.tzinfo is None:
+        dt_epoch = dt_epoch.replace(tzinfo=timezone.utc)
+    dt_sec = target_ts - dt_epoch.timestamp()
+
+    n_rev_day = float(gp.get("MEAN_MOTION", 15.5))
+    inc = math.radians(float(gp.get("INCLINATION", 51.6)))
+    raan0 = math.radians(float(gp.get("RA_OF_ASC_NODE", 0.0)))
+    argp = math.radians(float(gp.get("ARG_OF_PERICENTER", 0.0)))
+    m0 = math.radians(float(gp.get("MEAN_ANOMALY", 0.0)))
+
+    # Semi-major axis & J2 nodal precession
+    n_rad_s = n_rev_day * 2.0 * math.pi / 86400.0
+    mu = 398600.4418
+    a_km = (mu / (n_rad_s ** 2)) ** (1.0 / 3.0)
+    alt_km = round(max(300.0, a_km - 6371.0), 1)
+    re = 6378.137
+    j2 = 1.08262668e-3
+    raan_dot = -1.5 * n_rad_s * j2 * ((re / a_km) ** 2) * math.cos(inc)
+
+    raan = raan0 + raan_dot * dt_sec
+    u = argp + m0 + n_rad_s * dt_sec
+
+    x_orb = math.cos(u)
+    y_orb = math.sin(u)
+    x_eci = math.cos(raan) * x_orb - math.sin(raan) * math.cos(inc) * y_orb
+    y_eci = math.sin(raan) * x_orb + math.cos(raan) * math.cos(inc) * y_orb
+    z_eci = math.sin(inc) * y_orb
+
+    lat = math.degrees(math.asin(max(-1.0, min(1.0, z_eci))))
+    lon = (math.degrees(math.atan2(y_eci, x_eci) - _gmst_rad(target_ts)) + 540.0) % 360.0 - 180.0
+    return round(lat, 3), round(lon, 3), alt_km
+
+
+async def fetch_live_stations() -> List[Dict[str, Any]]:
+    now_ts = time.time()
+    if _stations_cache["data"] and now_ts - _stations_cache["ts"] < 300:
+        # Re-propagate cached GP elements for fresh instant position!
+        gps = _stations_cache["data"]
+    else:
+        gps = []
+        try:
+            async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=12.0)) as client:
+                r = await client.get(_CELESTRAK_STATIONS_URL)
+                r.raise_for_status()
+                all_sats = r.json()
+                for sat in all_sats:
+                    cid = int(sat.get("NORAD_CAT_ID", 0))
+                    if cid in (25544, 48274):  # 25544=ISS, 48274=CSS(天和核心舱)
+                        gps.append(sat)
+                if gps:
+                    _stations_cache["data"] = gps
+                    _stations_cache["ts"] = now_ts
+        except Exception as e:
+            logger.warning(f"CelesTrak stations fetch skipped: {e}")
+
+    out = []
+    for gp in gps:
+        cid = int(gp.get("NORAD_CAT_ID", 0))
+        lat, lon, alt = _propagate_gp_subpoint(gp, now_ts)
+        track = []
+        for step in range(-6, 16):
+            tl, tlo, _ = _propagate_gp_subpoint(gp, now_ts + step * 180)
+            track.append([tl, tlo])
+        out.append({
+            "norad_id": cid,
+            "name": "中国天宫空间站 (CSS)" if cid == 48274 else "国际空间站 (ISS)",
+            "lat": lat,
+            "lon": lon,
+            "alt_km": alt,
+            "track": track,
+        })
+
+    if not out:
+        try:
+            async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=8.0)) as client:
+                r = await client.get("https://api.wheretheiss.at/v1/satellites/25544")
+                if r.status_code == 200:
+                    d = r.json()
+                    out.append({
+                        "norad_id": 25544,
+                        "name": "国际空间站 (ISS)",
+                        "lat": round(float(d["latitude"]), 3),
+                        "lon": round(float(d["longitude"]), 3),
+                        "alt_km": round(float(d.get("altitude", 420.0)), 1),
+                        "track": [],
+                    })
+        except Exception:
+            pass
+    return out

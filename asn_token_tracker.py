@@ -70,10 +70,19 @@ def _ensure_dir():
     os.makedirs(config.DATA_DIR, exist_ok=True)
 
 
-def _calculate_cost(input_tokens: int, output_tokens: int) -> float:
-    """根据 Token 数量和当前定价计算费用（元）"""
+def _calculate_cost(input_tokens: int, output_tokens: int, cache_hit_tokens: int = 0) -> float:
+    """根据 Token 数量、KV 缓存命中（0.1x）与 DeepSeek 谷价时段（00:30-08:30 半价）精准计算费用"""
     global _input_price, _output_price
-    return (input_tokens * _input_price + output_tokens * _output_price) / 1_000_000
+    cache_hit = min(max(0, int(cache_hit_tokens)), max(0, int(input_tokens)))
+    cache_miss = max(0, int(input_tokens) - cache_hit)
+    base_cost = (
+        cache_miss * _input_price
+        + cache_hit * (_input_price * 0.1)
+        + output_tokens * _output_price
+    ) / 1_000_000
+    if config.is_deepseek_offpeak():
+        base_cost *= 0.5
+    return base_cost
 
 
 def get_pricing() -> Dict:
@@ -229,20 +238,13 @@ def init_tracker():
         _session_data["login_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def record_usage(input_tokens: int, output_tokens: int, duration_seconds: float = 0.0, 
-                 story_count: int = 0, operation_type: str = "auto_refresh"):
+def record_usage(input_tokens: int, output_tokens: int, duration_seconds: float = 0.0,
+                 story_count: int = 0, operation_type: str = "auto_refresh",
+                 cache_hit_tokens: int = 0):
     """
-    记录一次 API 调用的 Token 用量、耗时和故事数量
-    自动计算费用并更新累计统计
-    
-    参数:
-        operation_type: 操作类型，可选值：
-            - "manual_refresh": 手动刷新
-            - "auto_refresh": 自动刷新（定时任务）
-            - "dedup_filter": 去重/过滤操作
-            - "translation": 纯翻译操作
+    记录一次 API 调用的 Token 用量、耗时、KV 缓存命中和谷价折扣费用
     """
-    cost = _calculate_cost(input_tokens, output_tokens)
+    cost = _calculate_cost(input_tokens, output_tokens, cache_hit_tokens=cache_hit_tokens)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # 更新累计值
