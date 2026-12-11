@@ -1,6 +1,6 @@
 # AutoSpaceNews (ASN) 2.0 — 航天资讯、航警地图与 B站发布工作台
 
-AutoSpaceNews 2.0 是在原版 [AutoSpaceNews](https://github.com/1471155912/AutoSpaceNews) 基础上重构升级的**本地化航天情报与社交内容生产工作台**。支持多频道全球航天资讯聚合、Launch Library 2 火箭发射日程、FAA/NGA 航天航警落区交互地图、多级高清配图抓取、并发 AI 提炼改写，以及**哔哩哔哩图文动态直发**。
+AutoSpaceNews 2.0 是一款**本地化航天情报与社交内容生产工作台**。支持多频道全球航天资讯聚合、Launch Library 2 火箭发射日程、FAA/NGA 航天航警落区交互地图、多级高清配图抓取、并发 AI 提炼改写，以及**哔哩哔哩图文动态直发**。
 
 ---
 
@@ -96,6 +96,6 @@ AutoSpaceNews/
 
 ---
 
-## 致谢与协议
+## 协议
 
-本项目基于 [@小橙子的宇宙Jackoraniverse](https://space.bilibili.com/455972735) 开源的 [AutoSpaceNews](https://github.com/1471155912/AutoSpaceNews) 进行 2.0 架构重构与功能扩展，遵循原仓库 [MIT License](LICENSE)。
+本项目遵循 [MIT License](LICENSE)。
