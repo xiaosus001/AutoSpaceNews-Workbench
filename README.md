@@ -2,6 +2,12 @@
 
 AutoSpaceNews 2.0 是一款**本地化航天情报与社交内容生产工作台**。支持多频道全球航天资讯聚合、Launch Library 2 火箭发射日程、FAA/NGA 航天航警落区交互地图、多级高清配图抓取、并发 AI 提炼改写，以及**哔哩哔哩图文动态直发**。
 
+## 🏗️ 系统架构
+
+![AutoSpaceNews 架构框架图](assets/autospacenews-architecture.svg)
+
+五层架构：数据源层 → 抓取调度层 → 存储去重层 → AI 加工层 → 工作台发布层。本地化单机工作台，FastAPI 单端口托管前端，SQLite 本地持久化，凭据经 Windows DPAPI 加密、不出本机。
+
 ---
 
 ## 核心特性
@@ -88,6 +94,8 @@ AutoSpaceNews/
 ├── asn_publishers/
 │   ├── __init__.py             # 可扩展社交平台发布器基类
 │   └── bilibili.py             # 哔哩哔哩扫码/Cookie 登录与图文动态直发
+├── assets/
+│   └── autospacenews-architecture.svg  # 系统架构框架图
 ├── frontend/                   # React + Vite + Tailwind + Leaflet 前端源码
 ├── static/dist/                # 前端生产构建产物（由 FastAPI 直接托管）
 ├── requirements.txt            # Python 依赖清单

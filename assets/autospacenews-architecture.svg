@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1310" viewBox="0 0 1680 1310">
+<rect width="1680" height="1310" fill="#f7f8fa"/>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a93a3"/></marker></defs>
+<text x="840.0" y="60" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="42" font-weight="bold" fill="#1f2733">AutoSpaceNews 架构框架图</text>
+<text x="840.0" y="96" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="23" fill="#68707d">xiaosus001/AutoSpaceNews-Workbench · 航天资讯、航警地图与 B站发布工作台（ASN 2.5）</text>
+<rect x="40" y="118" width="1600" height="196" rx="18" fill="#fdf1e2" stroke="#dd7a1f" stroke-width="1.6"/>
+<path d="M58,118 h142 v196 h-142 a18,18 0 0 1 -18,-18 v-160 a18,18 0 0 1 18,-18 z" fill="#dd7a1f"/>
+<text x="120" y="216.0" text-anchor="middle" dominant-baseline="central" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#ffffff" letter-spacing="1">数据源层</text>
+<rect x="235.0" y="146" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#dd7a1f" stroke-width="2.2"/>
+<text x="385.875" y="196" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9a520e">全球航天媒体 RSS</text>
+<text x="385.875" y="236" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">58 个已验证信源</text>
+<text x="385.875" y="267" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">SpaceNews · NASA · ESA 等</text>
+<line x1="543.75" y1="216.0" x2="585.75" y2="216.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="592.75" y="146" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#dd7a1f" stroke-width="2.2"/>
+<text x="743.625" y="196" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9a520e">Spaceflight News API</text>
+<text x="743.625" y="236" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">Articles · Blogs · Reports</text>
+<text x="743.625" y="267" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">asn_snapi.py 结构化接入</text>
+<line x1="901.5" y1="216.0" x2="943.5" y2="216.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="950.5" y="146" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#dd7a1f" stroke-width="2.2"/>
+<text x="1101.375" y="196" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9a520e">发射与航警官方源</text>
+<text x="1101.375" y="236" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">Launch Library 2 + FAA/NGA</text>
+<text x="1101.375" y="267" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">CelesTrak 星历推算空间站</text>
+<line x1="1259.25" y1="216.0" x2="1301.25" y2="216.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="1308.25" y="146" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#dd7a1f" stroke-width="2.2"/>
+<text x="1459.125" y="196" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9a520e">国内数据源</text>
+<text x="1459.125" y="236" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">新浪科技航天频道</text>
+<text x="1459.125" y="267" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">招投标公共服务平台</text>
+<line x1="840.0" y1="319" x2="840.0" y2="347" stroke="#8a93a3" stroke-width="3.6" marker-end="url(#arr)"/>
+<rect x="40" y="352" width="1600" height="196" rx="18" fill="#e9f0fd" stroke="#2e6fd8" stroke-width="1.6"/>
+<path d="M58,352 h142 v196 h-142 a18,18 0 0 1 -18,-18 v-160 a18,18 0 0 1 18,-18 z" fill="#2e6fd8"/>
+<text x="120" y="450.0" text-anchor="middle" dominant-baseline="central" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#ffffff" letter-spacing="1">抓取调度层</text>
+<rect x="235.0" y="380" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#2e6fd8" stroke-width="2.2"/>
+<text x="385.875" y="430" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#1c4c99">asn_scheduler.py</text>
+<text x="385.875" y="470" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">APScheduler 定时双刷</text>
+<text x="385.875" y="501" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">错峰谷价调度省费用</text>
+<line x1="543.75" y1="450.0" x2="585.75" y2="450.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="592.75" y="380" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#2e6fd8" stroke-width="2.2"/>
+<text x="743.625" y="430" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#1c4c99">asn_fetchers/ 并发抓取</text>
+<text x="743.625" y="470" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">RSS · API · 航警 · 配图</text>
+<text x="743.625" y="501" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">httpx 异步并发</text>
+<line x1="901.5" y1="450.0" x2="943.5" y2="450.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="950.5" y="380" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#2e6fd8" stroke-width="2.2"/>
+<text x="1101.375" y="430" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#1c4c99">asn_media.py 多级配图</text>
+<text x="1101.375" y="470" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">og:image 与正文高清多图</text>
+<text x="1101.375" y="501" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">防盗链代理 + 本地缓存</text>
+<line x1="1259.25" y1="450.0" x2="1301.25" y2="450.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="1308.25" y="380" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#2e6fd8" stroke-width="2.2"/>
+<text x="1459.125" y="430" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#1c4c99">源健康监控</text>
+<text x="1459.125" y="470" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">连通性一键测试</text>
+<text x="1459.125" y="501" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">自定义频道挂 RSSHub</text>
+<line x1="840.0" y1="553" x2="840.0" y2="581" stroke="#8a93a3" stroke-width="3.6" marker-end="url(#arr)"/>
+<rect x="40" y="586" width="1600" height="196" rx="18" fill="#e3f4ef" stroke="#12947a" stroke-width="1.6"/>
+<path d="M58,586 h142 v196 h-142 a18,18 0 0 1 -18,-18 v-160 a18,18 0 0 1 18,-18 z" fill="#12947a"/>
+<text x="120" y="684.0" text-anchor="middle" dominant-baseline="central" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#ffffff" letter-spacing="1">存储去重层</text>
+<rect x="235.0" y="614" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#12947a" stroke-width="2.2"/>
+<text x="385.875" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#0b6352">asn_storage.py</text>
+<text x="385.875" y="704" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">跨源去重合并</text>
+<text x="385.875" y="735" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">同题多源热点聚合</text>
+<line x1="543.75" y1="684.0" x2="585.75" y2="684.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="592.75" y="614" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#12947a" stroke-width="2.2"/>
+<text x="743.625" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#0b6352">asn_db.py SQLite</text>
+<text x="743.625" y="704" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">data/asn.db 本地持久化</text>
+<text x="743.625" y="735" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">旧 news.json 自动迁移</text>
+<line x1="901.5" y1="684.0" x2="943.5" y2="684.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="950.5" y="614" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#12947a" stroke-width="2.2"/>
+<text x="1101.375" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#0b6352">asn_config.py</text>
+<text x="1101.375" y="704" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">频道与信源配置管理</text>
+<text x="1101.375" y="735" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">Windows DPAPI 凭据加密</text>
+<line x1="1259.25" y1="684.0" x2="1301.25" y2="684.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="1308.25" y="614" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#12947a" stroke-width="2.2"/>
+<text x="1459.125" y="664" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#0b6352">本地安全防护</text>
+<text x="1459.125" y="704" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">只绑 127.0.0.1</text>
+<text x="1459.125" y="735" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">CSRF · SSRF · XSS 防护</text>
+<line x1="840.0" y1="787" x2="840.0" y2="815" stroke="#8a93a3" stroke-width="3.6" marker-end="url(#arr)"/>
+<rect x="40" y="820" width="1600" height="196" rx="18" fill="#f1ebfa" stroke="#7c4dbd" stroke-width="1.6"/>
+<path d="M58,820 h142 v196 h-142 a18,18 0 0 1 -18,-18 v-160 a18,18 0 0 1 18,-18 z" fill="#7c4dbd"/>
+<text x="120" y="918.0" text-anchor="middle" dominant-baseline="central" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="23" font-weight="bold" fill="#ffffff" letter-spacing="1">AI 加工层</text>
+<rect x="235.0" y="848" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#7c4dbd" stroke-width="2.2"/>
+<text x="385.875" y="898" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#553184">asn_ai.py 并发提炼</text>
+<text x="385.875" y="938" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">DeepSeek / OpenAI 兼容</text>
+<text x="385.875" y="969" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">批量并发改写</text>
+<line x1="543.75" y1="918.0" x2="585.75" y2="918.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="592.75" y="848" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#7c4dbd" stroke-width="2.2"/>
+<text x="743.625" y="898" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#553184">Token 节省引擎</text>
+<text x="743.625" y="938" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">本地零 Token 过滤</text>
+<text x="743.625" y="969" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">中文文章直通规则打标</text>
+<line x1="901.5" y1="918.0" x2="943.5" y2="918.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="950.5" y="848" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#7c4dbd" stroke-width="2.2"/>
+<text x="1101.375" y="898" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#553184">四种文案风格</text>
+<text x="1101.375" y="938" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">快讯 · 科普 · 日报</text>
+<text x="1101.375" y="969" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">航警预告一键生成</text>
+<line x1="1259.25" y1="918.0" x2="1301.25" y2="918.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="1308.25" y="848" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#7c4dbd" stroke-width="2.2"/>
+<text x="1459.125" y="898" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#553184">asn_token_tracker.py</text>
+<text x="1459.125" y="938" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">Token 用量与费用追踪</text>
+<text x="1459.125" y="969" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">缓存命中统计</text>
+<line x1="840.0" y1="1021" x2="840.0" y2="1049" stroke="#8a93a3" stroke-width="3.6" marker-end="url(#arr)"/>
+<rect x="40" y="1054" width="1600" height="196" rx="18" fill="#fdeaf0" stroke="#d84a6b" stroke-width="1.6"/>
+<path d="M58,1054 h142 v196 h-142 a18,18 0 0 1 -18,-18 v-160 a18,18 0 0 1 18,-18 z" fill="#d84a6b"/>
+<text x="120" y="1152.0" text-anchor="middle" dominant-baseline="central" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="23" font-weight="bold" fill="#ffffff" letter-spacing="1">工作台发布层</text>
+<rect x="235.0" y="1082" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#d84a6b" stroke-width="2.2"/>
+<text x="385.875" y="1132" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9c2c47">FastAPI 后端</text>
+<text x="385.875" y="1172" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">asn_main.py 单端口 8890</text>
+<text x="385.875" y="1203" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">REST API + 系统托盘</text>
+<line x1="543.75" y1="1152.0" x2="585.75" y2="1152.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="592.75" y="1082" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#d84a6b" stroke-width="2.2"/>
+<text x="743.625" y="1132" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9c2c47">React 多窗格终端</text>
+<text x="743.625" y="1172" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">筛选 · 情报流 · 创作台</text>
+<text x="743.625" y="1203" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">Leaflet 航警地图 + 雷达</text>
+<line x1="901.5" y1="1152.0" x2="943.5" y2="1152.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="950.5" y="1082" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#d84a6b" stroke-width="2.2"/>
+<text x="1101.375" y="1132" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9c2c47">B站创作台</text>
+<text x="1101.375" y="1172" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">最多 9 图排序 / 截图入稿</text>
+<text x="1101.375" y="1203" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">实时预览 + 草稿箱</text>
+<line x1="1259.25" y1="1152.0" x2="1301.25" y2="1152.0" stroke="#8a93a3" stroke-width="3.2" marker-end="url(#arr)"/>
+<rect x="1308.25" y="1082" width="301.75" height="140" rx="14" fill="#ffffff" stroke="#d84a6b" stroke-width="2.2"/>
+<text x="1459.125" y="1132" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="26" font-weight="bold" fill="#9c2c47">bilibili.py 直发</text>
+<text x="1459.125" y="1172" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">扫码 / Cookie 登录</text>
+<text x="1459.125" y="1203" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="21" fill="#3d4654">图文动态发布，防重发</text>
+<text x="840.0" y="1286" text-anchor="middle" font-family="'Noto Sans CJK SC','Noto Sans CJK JP',sans-serif" font-size="22.5" fill="#68707d">本地化单机工作台：FastAPI 单端口托管前端 · SQLite 本地持久化 · 凭据 DPAPI 加密不出本机</text>
+</svg>
