@@ -4,25 +4,25 @@
 
 :root {
   color-scheme: light;
-  --canvas: #eef2f6;
-  --surface: #fafcfe;
-  --surface-sub: #f4f7fa;
-  --surface-hover: #edf2f7;
-  --border: #dce4ee;
-  --border-strong: #c5d2e0;
-  --ink: #182230;
-  --ink-2: #445368;
-  --ink-muted: #62738a;
-  --iris: #4663ac;
-  --iris-hover: #375194;
-  --iris-soft: #ebf0f9;
-  --sage: #3f7d63;
-  --sage-soft: #e9f3ee;
-  --ochre: #b8743b;
-  --ochre-soft: #f8efe6;
-  --rose: #b84a5e;
-  --rose-soft: #f9ecef;
-  --violet: #665e9b;
+  --canvas: #f3f2f7;
+  --surface: #fcfbfe;
+  --surface-sub: #f6f5fa;
+  --surface-hover: #eceaf4;
+  --border: #e0ddea;
+  --border-strong: #cbc6dc;
+  --ink: #1e1d2b;
+  --ink-2: #4e4c63;
+  --ink-muted: #73708a;
+  --iris: #5b5ea6;
+  --iris-hover: #484b8f;
+  --iris-soft: #eeeffa;
+  --sage: #3d7a68;
+  --sage-soft: #e8f3ee;
+  --ochre: #b5723d;
+  --ochre-soft: #f9f0e6;
+  --rose: #b84e65;
+  --rose-soft: #f9ecf0;
+  --violet: #7461a8;
   --ease-crisp: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -40,9 +40,7 @@ body,
 }
 
 .monet-bar {
-  background: rgba(250, 252, 254, 0.9);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: #f7f6fa;
   border-bottom: 1px solid var(--border);
 }
 
@@ -128,16 +126,14 @@ body,
   transition-timing-function: var(--ease-crisp);
 }
 
-/* Native <dialog> — crisp Monet sheet */
+/* Native <dialog> — crisp flat Monet sheet */
 dialog.monet-dialog {
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 14px;
-  background: rgba(250, 252, 254, 0.96);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 22px 54px -16px rgba(24, 34, 48, 0.22);
+  box-shadow: 0 20px 48px -16px rgba(30, 29, 43, 0.22);
   max-width: min(92vw, 580px);
   width: 100%;
 }
@@ -147,8 +143,7 @@ dialog.monet-dialog:modal {
 }
 
 dialog.monet-dialog::backdrop {
-  background: rgba(24, 34, 48, 0.28);
-  backdrop-filter: blur(3px);
+  background: rgba(30, 29, 43, 0.3);
   overflow: hidden;
   overscroll-behavior: contain;
 }

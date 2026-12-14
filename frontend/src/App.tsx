@@ -79,6 +79,15 @@ export default function App() {
   const [totalPages, setTotalPages] = useState(1)
   const [loadingNews, setLoadingNews] = useState(false)
   const [extractingId, setExtractingId] = useState('')
+  const [brokenImgs, setBrokenImgs] = useState<Record<string, boolean>>({})
+  const [isCompact, setIsCompact] = useState<boolean>(() => window.innerWidth < 1024)
+  const [mobilePane, setMobilePane] = useState<'feed' | 'filter' | 'studio'>('feed')
+
+  useEffect(() => {
+    const onResize = () => setIsCompact(window.innerWidth < 1024)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   const [launches, setLaunches] = useState<LaunchItem[]>([])
   const [notams, setNotams] = useState<NotamItem[]>([])
@@ -314,7 +323,13 @@ export default function App() {
   const handleBookmark = useCallback(async (storyId: string) => {
     const r = await api.toggleBookmark(storyId)
     setStories((prev) => prev.map((s) => (s.story_id === storyId ? { ...s, is_bookmarked: r.is_bookmarked } : s)))
-  }, [])
+    setFacets((prev) =>
+      prev
+        ? { ...prev, bookmarked: Math.max(0, (prev.bookmarked || 0) + (r.is_bookmarked ? 1 : -1)) }
+        : prev
+    )
+    api.getFacets(filters.channel).then(setFacets).catch(() => {})
+  }, [filters.channel])
 
   // Keyboard shortcuts (J/K navigate, E load to studio, S bookmark, R refresh, 1/2/3 layout)
   useEffect(() => {
@@ -420,12 +435,13 @@ export default function App() {
     setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const showLeftPane = layoutPreset !== 'compose'
-  const showRightPane = layoutPreset !== 'focus'
+  const showLeftPane = !isCompact && layoutPreset !== 'compose'
+  const showRightPane = !isCompact && layoutPreset !== 'focus'
   const showRightRadar = layoutPreset === 'terminal'
+  const activeNotamCount = notams.filter((n) => !n.is_expired).length
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#EEF2F6]">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F3F2F7]">
       <TopBar
         activeTab={activeTab}
         layoutPreset={layoutPreset}
@@ -439,36 +455,65 @@ export default function App() {
         onOpenSettings={() => setSettingsModalOpen(true)}
         onOpenCosts={() => setCostsModalOpen(true)}
         draftCount={drafts.filter((d) => d.status === 'draft').length}
-        notamCount={notams.length}
+        notamCount={activeNotamCount}
       />
+
+      {/* Compact Viewport Switcher (<1024px) */}
+      {activeTab === 'workbench' && isCompact && (
+        <div className="px-2.5 py-1.5 bg-[#F6F5FA] border-b border-[#E0DDEA] flex items-center gap-1 shrink-0">
+          {(
+            [
+              ['feed', `情报流 (${totalStories})`],
+              ['filter', '筛选'],
+              ['studio', `雷达与创作 (${studioStories.length})`],
+            ] as const
+          ).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setMobilePane(k)}
+              className={`flex-1 py-1 rounded-[7px] text-[13px] font-medium crisp-transition ${
+                mobilePane === k ? 'bg-[#5B5EA6] text-white' : 'bg-[#FCFBFE] border border-[#E0DDEA] text-[#4E4C63]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Multi-Pane Draggable Terminal Workbench */}
       {activeTab === 'workbench' && (
         <div className="flex-1 flex overflow-hidden p-2 gap-0 min-h-0">
           {/* Pane 1: Left Filter Rail */}
-          {showLeftPane && (
+          {(showLeftPane || (isCompact && mobilePane === 'filter')) && (
             <>
               <FilterSidebar
                 width={leftWidth}
+                fullWidth={isCompact}
                 channels={channels}
                 facets={facets}
                 filters={filters}
-                onChange={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
+                onChange={(patch) => {
+                  setFilters((prev) => ({ ...prev, ...patch }))
+                  if (isCompact) setMobilePane('feed')
+                }}
                 onReset={() => {
                   setSearchDraft('')
                   setFilters(DEFAULT_FILTERS)
                 }}
               />
-              <div className="pane-resizer-x" onMouseDown={startDragLeft} title="拖动调整筛选栏宽度" />
+              {!isCompact && <div className="pane-resizer-x" onMouseDown={startDragLeft} title="拖动调整筛选栏宽度" />}
             </>
           )}
 
           {/* Pane 2: Center High-Density News Terminal */}
-          <main className="flex-1 min-w-[320px] monet-pane flex flex-col overflow-hidden">
+          {(!isCompact || mobilePane === 'feed') && (
+          <main className="flex-1 min-w-0 lg:min-w-[320px] monet-pane flex flex-col overflow-hidden">
             {/* Search & Sort Toolbar */}
-            <div className="px-3 py-1.5 border-b border-[#DCE4EE] bg-[#F4F7FA] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-1.5 border-b border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-between gap-2 shrink-0">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#62738A]" />
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#73708A]" />
                 <input
                   type="search"
                   value={searchDraft}
@@ -479,16 +524,16 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-2 text-[13px]">
-                <span className="hidden xl:inline-flex items-center gap-1 text-[#62738A]" title="J/K 切条 · E 入稿 · S 收藏 · 1/2/3 布局">
+                <span className="hidden xl:inline-flex items-center gap-1 text-[#73708A]" title="J/K 切条 · E 入稿 · S 收藏 · 1/2/3 布局">
                   <Keyboard className="w-3.5 h-3.5" /> J/K · E · S
                 </span>
-                <span className="tabular-nums text-[#445368] font-medium">{totalStories} 条</span>
-                <div className="flex bg-[#E6ECF2] p-0.5 rounded-[7px]">
+                <span className="tabular-nums text-[#4E4C63] font-medium">{totalStories} 条</span>
+                <div className="flex bg-[#ECEAF4] p-0.5 rounded-[7px]">
                   <button
                     type="button"
                     onClick={() => setFilters((f) => ({ ...f, sort: 'latest', page: 1 }))}
                     className={`px-2 py-0.5 rounded-[5px] ${
-                      filters.sort === 'latest' ? 'bg-[#FAFCFE] text-[#4663AC] font-semibold shadow-sm' : 'text-[#445368]'
+                      filters.sort === 'latest' ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'
                     }`}
                   >
                     最新
@@ -497,7 +542,7 @@ export default function App() {
                     type="button"
                     onClick={() => setFilters((f) => ({ ...f, sort: 'sources', page: 1 }))}
                     className={`px-2 py-0.5 rounded-[5px] ${
-                      filters.sort === 'sources' ? 'bg-[#FAFCFE] text-[#B8743B] font-semibold shadow-sm' : 'text-[#445368]'
+                      filters.sort === 'sources' ? 'bg-[#FCFBFE] text-[#B5723D] font-semibold shadow-sm' : 'text-[#4E4C63]'
                     }`}
                   >
                     多源热
@@ -508,18 +553,18 @@ export default function App() {
 
             {/* Batch Multi-Select Bar */}
             {checkedIds.length > 0 && (
-              <div className="px-3 py-1.5 bg-[#EBF0F9] border-b border-[#C5D2E0] flex items-center justify-between text-[13px] shrink-0">
-                <span className="font-medium text-[#182230]">
-                  已勾选 <span className="tabular-nums text-[#4663AC] font-semibold">{checkedIds.length}</span> 条新闻
+              <div className="px-3 py-1.5 bg-[#EEEFFA] border-b border-[#CBC6DC] flex items-center justify-between text-[13px] shrink-0">
+                <span className="font-medium text-[#1E1D2B]">
+                  已勾选 <span className="tabular-nums text-[#5B5EA6] font-semibold">{checkedIds.length}</span> 条新闻
                 </span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setCheckedIds([])} className="text-[#445368] hover:underline">
+                  <button type="button" onClick={() => setCheckedIds([])} className="text-[#4E4C63] hover:underline">
                     取消
                   </button>
                   <button
                     type="button"
                     onClick={loadBatchStoriesToStudio}
-                    className="px-2.5 py-1 rounded-[6px] bg-[#4663AC] text-white font-medium flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-[6px] bg-[#5B5EA6] text-white font-medium flex items-center gap-1"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     合并生成航天日报
@@ -529,16 +574,16 @@ export default function App() {
             )}
 
             {/* High-Density News Rows */}
-            <div className="flex-1 overflow-y-auto divide-y divide-[#DCE4EE]">
+            <div className="flex-1 overflow-y-auto divide-y divide-[#E0DDEA]">
               {loadingNews && stories.length === 0 ? (
-                <div className="py-20 text-center text-[13px] text-[#62738A]">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#4663AC]" />
+                <div className="py-20 text-center text-[13px] text-[#73708A]">
+                  <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#5B5EA6]" />
                   加载情报流...
                 </div>
               ) : stories.length === 0 ? (
-                <div className="py-20 text-center text-[13px] text-[#62738A] space-y-2">
+                <div className="py-20 text-center text-[13px] text-[#73708A] space-y-2">
                   <div>当前筛选条件下暂无新闻</div>
-                  <button type="button" onClick={() => { setSearchDraft(''); setFilters(DEFAULT_FILTERS) }} className="text-[#4663AC] font-medium hover:underline">
+                  <button type="button" onClick={() => { setSearchDraft(''); setFilters(DEFAULT_FILTERS) }} className="text-[#5B5EA6] font-medium hover:underline">
                     重置筛选
                   </button>
                 </div>
@@ -562,10 +607,10 @@ export default function App() {
                       onClick={() => setActiveIdx(idx)}
                       className={`px-3.5 py-2.5 flex gap-3 items-start crisp-transition cursor-pointer border-l-[3px] ${
                         inStudio
-                          ? 'bg-[#EBF0F9]/75 border-l-[#4663AC]'
+                          ? 'bg-[#EEEFFA]/75 border-l-[#5B5EA6]'
                           : isActiveRow
-                          ? 'bg-[#F4F7FA] border-l-[#4663AC]/60'
-                          : 'border-l-transparent hover:bg-[#F4F7FA]/70'
+                          ? 'bg-[#F6F5FA] border-l-[#5B5EA6]/60'
+                          : 'border-l-transparent hover:bg-[#F6F5FA]/70'
                       }`}
                     >
                       {/* Check + Compact 3:2 Thumbnail */}
@@ -573,17 +618,23 @@ export default function App() {
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); toggleCheck(s.story_id) }}
-                          className="mt-0.5 text-[#62738A] hover:text-[#4663AC]"
+                          className="mt-0.5 text-[#73708A] hover:text-[#5B5EA6]"
                           aria-label="勾选"
                         >
-                          {isChecked ? <CheckSquare className="w-4 h-4 text-[#4663AC]" /> : <Square className="w-4 h-4" />}
+                          {isChecked ? <CheckSquare className="w-4 h-4 text-[#5B5EA6]" /> : <Square className="w-4 h-4" />}
                         </button>
 
-                        {s.cover_image ? (
-                          <div className="relative w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#E6ECF2] shrink-0">
-                            <img src={mediaUrl(s.cover_image)} alt="" loading="lazy" className="w-full h-full object-cover" />
+                        {s.cover_image && !brokenImgs[s.cover_image] ? (
+                          <div className="relative w-24 sm:w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#ECEAF4] shrink-0">
+                            <img
+                              src={mediaUrl(s.cover_image)}
+                              alt=""
+                              loading="lazy"
+                              onError={() => setBrokenImgs((prev) => ({ ...prev, [s.cover_image]: true }))}
+                              className="w-full h-full object-cover"
+                            />
                             {imgCount > 1 && (
-                              <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-[#182230]/75 text-white text-[12px] tabular-nums leading-none">
+                              <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-[#1E1D2B]/75 text-white text-[12px] tabular-nums leading-none">
                                 {imgCount}
                               </span>
                             )}
@@ -593,9 +644,9 @@ export default function App() {
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleExtractCardImages(s) }}
                             disabled={extractingId === s.story_id}
-                            className="w-28 aspect-[3/2] rounded-[7px] border border-dashed border-[#C5D2E0] bg-[#F4F7FA] hover:border-[#4663AC] flex flex-col items-center justify-center gap-0.5 text-[12px] text-[#62738A] hover:text-[#4663AC] shrink-0"
+                            className="w-28 aspect-[3/2] rounded-[7px] border border-dashed border-[#CBC6DC] bg-[#F6F5FA] hover:border-[#5B5EA6] flex flex-col items-center justify-center gap-0.5 text-[12px] text-[#73708A] hover:text-[#5B5EA6] shrink-0"
                           >
-                            {extractingId === s.story_id ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4663AC]" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                            {extractingId === s.story_id ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5B5EA6]" /> : <ImageIcon className="w-3.5 h-3.5" />}
                             <span>{extractingId === s.story_id ? '抓图' : '抓原文图'}</span>
                           </button>
                         )}
@@ -609,17 +660,17 @@ export default function App() {
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="text-[15px] font-semibold leading-snug text-[#182230] hover:text-[#4663AC] inline-flex items-baseline gap-1 min-w-0"
+                            className="text-[15px] font-semibold leading-snug text-[#1E1D2B] hover:text-[#5B5EA6] inline-flex items-baseline gap-1 min-w-0"
                           >
                             <span>{s.title_zh || s.title}</span>
-                            <ExternalLink className="w-3 h-3 text-[#62738A] shrink-0" />
+                            <ExternalLink className="w-3 h-3 text-[#73708A] shrink-0" />
                           </a>
 
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleBookmark(s.story_id) }}
-                              className={`p-1 rounded-[6px] ${s.is_bookmarked ? 'text-[#B8743B] bg-[#F8EFE6]' : 'text-[#62738A] hover:bg-[#EDF2F7]'}`}
+                              className={`p-1 rounded-[6px] ${s.is_bookmarked ? 'text-[#B5723D] bg-[#F9F0E6]' : 'text-[#73708A] hover:bg-[#ECEAF4]'}`}
                               title="收藏 (S)"
                             >
                               <Bookmark className={`w-3.5 h-3.5 ${s.is_bookmarked ? 'fill-current' : ''}`} />
@@ -627,7 +678,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); loadSingleStoryToStudio(s) }}
-                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#EBF0F9] text-[#4663AC] hover:bg-[#4663AC] hover:text-white flex items-center gap-1 crisp-transition"
+                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#EEEFFA] text-[#5B5EA6] hover:bg-[#5B5EA6] hover:text-white flex items-center gap-1 crisp-transition"
                               title="载入创作台 (E)"
                             >
                               <Send className="w-3 h-3" />
@@ -636,16 +687,16 @@ export default function App() {
                           </div>
                         </div>
 
-                        <p className="text-[13px] leading-relaxed text-[#445368] line-clamp-2 max-w-[65ch]">
+                        <p className="text-[13px] leading-relaxed text-[#4E4C63] line-clamp-2 max-w-[65ch]">
                           {s.summary}
                         </p>
 
-                        <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-[13px] text-[#62738A]">
+                        <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-[13px] text-[#73708A]">
                           <span className="tabular-nums">{s.published_at?.slice(5, 16)}</span>
                           {primarySrc && <span>· {primarySrc}</span>}
-                          {s.source_count > 1 && <span className="tabular-nums font-medium text-[#B8743B]">· {s.source_count}源</span>}
+                          {s.source_count > 1 && <span className="tabular-nums font-medium text-[#B5723D]">· {s.source_count}源</span>}
                           {s.is_published && (
-                            <span className="inline-flex items-center gap-0.5 font-medium text-[#3F7D63]">
+                            <span className="inline-flex items-center gap-0.5 font-medium text-[#3D7A68]">
                               · <CheckCircle2 className="w-3.5 h-3.5" /> 已发B站
                             </span>
                           )}
@@ -657,7 +708,7 @@ export default function App() {
                                   key={t}
                                   type="button"
                                   onClick={(e) => { e.stopPropagation(); setSearchDraft(t) }}
-                                  className="hover:text-[#4663AC] hover:underline"
+                                  className="hover:text-[#5B5EA6] hover:underline"
                                 >
                                   #{t}
                                 </button>
@@ -673,26 +724,27 @@ export default function App() {
             </div>
 
             {totalPages > 1 && (
-              <div className="px-3 py-1.5 border-t border-[#DCE4EE] bg-[#F4F7FA] flex items-center justify-center gap-3 text-[13px] shrink-0">
-                <button type="button" disabled={filters.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FAFCFE] border border-[#C5D2E0] disabled:opacity-40">
+              <div className="px-3 py-1.5 border-t border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-center gap-3 text-[13px] shrink-0">
+                <button type="button" disabled={filters.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FCFBFE] border border-[#CBC6DC] disabled:opacity-40">
                   上一页
                 </button>
-                <span className="tabular-nums text-[#445368]">{filters.page} / {totalPages}</span>
-                <button type="button" disabled={filters.page >= totalPages} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FAFCFE] border border-[#C5D2E0] disabled:opacity-40">
+                <span className="tabular-nums text-[#4E4C63]">{filters.page} / {totalPages}</span>
+                <button type="button" disabled={filters.page >= totalPages} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FCFBFE] border border-[#CBC6DC] disabled:opacity-40">
                   下一页
                 </button>
               </div>
             )}
           </main>
+          )}
 
           {/* Pane 3 & 4: Right Dockable Split Column (Top: Live Radar/Launches, Bottom: Bilibili Studio) */}
-          {showRightPane && (
+          {(showRightPane || (isCompact && mobilePane === 'studio')) && (
             <>
-              <div className="pane-resizer-x" onMouseDown={startDragRight} title="拖动调整右侧终端宽度" />
+              {!isCompact && <div className="pane-resizer-x" onMouseDown={startDragRight} title="拖动调整右侧终端宽度" />}
               <div
                 ref={rightColRef}
-                style={{ width: layoutPreset === 'compose' ? Math.max(rightWidth, 520) : rightWidth }}
-                className="shrink-0 h-full flex flex-col min-h-0"
+                style={isCompact ? undefined : { width: layoutPreset === 'compose' ? Math.max(rightWidth, 520) : rightWidth }}
+                className={`${isCompact ? 'flex-1 w-full' : 'shrink-0'} h-full flex flex-col min-h-0`}
               >
                 {showRightRadar && (
                   <>
@@ -787,12 +839,12 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#FAFCFE] border shadow-lg text-[13px] font-medium ${
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#FCFBFE] border shadow-lg text-[13px] font-medium ${
             toast.type === 'error'
-              ? 'border-[#E7C2C9] text-[#B84A5E]'
+              ? 'border-[#E7C2C9] text-[#B84E65]'
               : toast.type === 'success'
-              ? 'border-[#C5DFD2] text-[#3F7D63]'
-              : 'border-[#C5D2E0] text-[#182230]'
+              ? 'border-[#C4DDD2] text-[#3D7A68]'
+              : 'border-[#CBC6DC] text-[#1E1D2B]'
           }`}
         >
           {toast.msg}

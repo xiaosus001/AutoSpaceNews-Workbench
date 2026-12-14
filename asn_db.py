@@ -3,19 +3,121 @@ AutoSpaceNews (ASN) 2.0 - SQLite 存储与迁移层
 管理 stories / channels / sources / launches / notams / drafts / app_settings，
 并在首次初始化时自动迁移旧版 data/news.json 与 data/settings.json。
 """
+import html
 import json
 import logging
 import os
+import re
 import sqlite3
 import uuid
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import asn_config as config
 
 logger = logging.getLogger(__name__)
+
+_ORG_ALIASES: Dict[str, str] = {
+    "火箭实验室": "Rocket Lab",
+    "rocket lab": "Rocket Lab",
+    "太空军": "美国太空军",
+    "ussf": "美国太空军",
+    "us space force": "美国太空军",
+    "u.s. space force": "美国太空军",
+    "太空探索技术公司": "SpaceX",
+    "spacex": "SpaceX",
+    "blue origin": "蓝色起源",
+    "蓝源": "蓝色起源",
+    "联合发射联盟": "ULA",
+    "united launch alliance": "ULA",
+    "ula": "ULA",
+    "美国国家航空航天局": "NASA",
+    "美国宇航局": "NASA",
+    "nasa": "NASA",
+    "欧洲航天局": "ESA",
+    "欧空局": "ESA",
+    "esa": "ESA",
+    "中国航天科技集团": "航天科技(CASC)",
+    "航天科技": "航天科技(CASC)",
+    "casc": "航天科技(CASC)",
+    "中国航天科工集团": "航天科工(CASIC)",
+    "航天科工": "航天科工(CASIC)",
+    "casic": "航天科工(CASIC)",
+    "载人航天": "中国载人航天",
+    "cmsa": "中国载人航天",
+    "landspace": "蓝箭航天",
+    "galactic energy": "星河动力",
+    "cas space": "中科宇航",
+    "space pioneer": "天兵科技",
+    "jaxa": "JAXA",
+    "日本宇宙航空研究开发机构": "JAXA",
+    "isro": "ISRO",
+    "印度空间研究组织": "ISRO",
+    "roscosmos": "Roscosmos",
+    "俄航天": "Roscosmos",
+    "俄罗斯航天局": "Roscosmos",
+    "boeing": "波音",
+}
+
+
+def clean_html_text(text: Optional[str]) -> str:
+    if not text:
+        return ""
+    s = str(text)
+    s = html.unescape(html.unescape(s))
+    s = s.replace("\xa0", " ").replace("\u200b", "")
+    s = re.sub(r"[ \t\r\f\v]+", " ", s)
+    return s.strip()
+
+
+def normalize_tags(tags: Optional[Dict[str, Any]]) -> Dict[str, List[str]]:
+    if not isinstance(tags, dict):
+        return {"countries": [], "organizations": [], "domains": []}
+    out: Dict[str, List[str]] = {}
+    for key in ("countries", "organizations", "domains"):
+        seen = set()
+        vals: List[str] = []
+        for raw in (tags.get(key) or []):
+            v = clean_html_text(raw)
+            if not v:
+                continue
+            if key == "organizations":
+                v = _ORG_ALIASES.get(v.lower(), _ORG_ALIASES.get(v, v))
+            if v not in seen:
+                seen.add(v)
+                vals.append(v)
+        out[key] = vals
+    return out
+
+
+def _is_notam_expired(valid_to: str) -> bool:
+    raw = (valid_to or "").strip()
+    if not raw:
+        return False
+    now_utc = datetime.now(timezone.utc)
+    cleaned = raw.replace("Z", "+00:00").replace("UTC", "").strip()
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%Y/%m/%d %H:%M",
+        "%Y-%m-%d",
+    ):
+        try:
+            dt = datetime.strptime(cleaned[:19], fmt).replace(tzinfo=timezone.utc)
+            return dt < now_utc
+        except ValueError:
+            pass
+    try:
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt < now_utc
+    except Exception:
+        return False
 
 
 def _ensure_dirs():
@@ -251,6 +353,25 @@ def init_db():
             except Exception as e:
                 logger.error(f"Failed to migrate legacy news.json: {e}")
 
+        # Hygiene sweep: decode stray HTML entities (&nbsp; etc.) & normalize agency tags
+        rows = conn.execute("SELECT story_id, title, title_zh, summary, tags_json FROM stories").fetchall()
+        cleaned_cnt = 0
+        for r in rows:
+            t1 = clean_html_text(r["title"])
+            t2 = clean_html_text(r["title_zh"])
+            sm = clean_html_text(r["summary"])
+            raw_tags = _loads(r["tags_json"], {})
+            norm_tags = normalize_tags(raw_tags)
+            norm_tags_json = json.dumps(norm_tags, ensure_ascii=False)
+            if t1 != r["title"] or t2 != r["title_zh"] or sm != r["summary"] or norm_tags_json != r["tags_json"]:
+                conn.execute(
+                    "UPDATE stories SET title=?, title_zh=?, summary=?, tags_json=? WHERE story_id=?",
+                    (t1, t2, sm, norm_tags_json, r["story_id"]),
+                )
+                cleaned_cnt += 1
+        if cleaned_cnt:
+            logger.info(f"Sanitized HTML entities & normalized agency tags in {cleaned_cnt} stories")
+
 
 def _row_to_story(row: sqlite3.Row) -> Dict[str, Any]:
     sources = _loads(row["sources_json"], [])
@@ -358,13 +479,13 @@ def save_all_stories(stories: List[Dict[str, Any]]):
                 (
                     sid,
                     s.get("channel_id", "space"),
-                    s.get("title", ""),
-                    s.get("title_zh", ""),
-                    s.get("summary", ""),
-                    s.get("content_raw", ""),
+                    clean_html_text(s.get("title", "")),
+                    clean_html_text(s.get("title_zh", "")),
+                    clean_html_text(s.get("summary", "")),
+                    clean_html_text(s.get("content_raw", "")),
                     cover,
                     json.dumps(images, ensure_ascii=False),
-                    json.dumps(s.get("tags") or {}, ensure_ascii=False),
+                    json.dumps(normalize_tags(s.get("tags") or {}), ensure_ascii=False),
                     json.dumps(sources, ensure_ascii=False),
                     max(1, len(sources)),
                     s.get("published_at", ""),
@@ -831,7 +952,9 @@ def list_notams() -> List[Dict[str, Any]]:
         for r in rows:
             d = dict(r)
             d["polygons"] = _loads(d.pop("polygons_json", "[]"), [])
+            d["is_expired"] = _is_notam_expired(d.get("valid_to", ""))
             res.append(d)
+        res.sort(key=lambda x: (1 if x["is_expired"] else 0, 0 if x.get("source_type") == "manual" else 1))
         return res
 
 

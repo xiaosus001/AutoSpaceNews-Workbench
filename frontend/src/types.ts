@@ -128,6 +128,7 @@ export interface NotamItem {
   center_lon: number | null
   nearest_site: string
   created_at: string
+  is_expired?: boolean
 }
 
 export interface LiveStation {

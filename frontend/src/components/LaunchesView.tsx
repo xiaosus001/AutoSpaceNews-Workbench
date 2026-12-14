@@ -28,11 +28,21 @@ function formatCountdown(iso: string, nowMs: number): string {
 export const LaunchesView: React.FC<Props> = ({ launches, onReload, onLoadLaunchToStudio, onToast }) => {
   const [refreshing, setRefreshing] = useState(false)
   const [nowMs, setNowMs] = useState(Date.now())
+  const [brokenImgs, setBrokenImgs] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     const t = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(t)
   }, [])
+
+  const sortedLaunches = [...launches].sort((a, b) => {
+    const ta = Date.parse(a.net || '')
+    const tb = Date.parse(b.net || '')
+    const pastA = !Number.isNaN(ta) && ta < nowMs ? 1 : 0
+    const pastB = !Number.isNaN(tb) && tb < nowMs ? 1 : 0
+    if (pastA !== pastB) return pastA - pastB
+    return (Number.isNaN(ta) ? 0 : ta) - (Number.isNaN(tb) ? 0 : tb)
+  })
 
   const handleRefresh = async () => {
     setRefreshing(true)
@@ -52,14 +62,14 @@ export const LaunchesView: React.FC<Props> = ({ launches, onReload, onLoadLaunch
       <div className="max-w-7xl mx-auto space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h1 className="text-[17px] font-semibold text-[#182230]">全球火箭发射日程</h1>
-            <p className="text-[13px] text-[#62738A]">Launch Library 2 实时倒计时与任务高清图，点击即可生成 B站发射预告</p>
+            <h1 className="text-[17px] font-semibold text-[#1E1D2B]">全球火箭发射日程</h1>
+            <p className="text-[13px] text-[#73708A]">Launch Library 2 实时倒计时与任务高清图，点击即可生成 B站发射预告</p>
           </div>
           <button
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="px-3.5 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#4663AC] hover:bg-[#375194] text-white flex items-center gap-1.5 disabled:opacity-50"
+            className="px-3.5 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white flex items-center gap-1.5 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             刷新日程
@@ -67,55 +77,64 @@ export const LaunchesView: React.FC<Props> = ({ launches, onReload, onLoadLaunch
         </div>
 
         {launches.length === 0 ? (
-          <div className="monet-pane p-12 text-center space-y-3 text-[#62738A]">
+          <div className="monet-pane p-12 text-center space-y-3 text-[#73708A]">
             <CalendarClock className="w-8 h-8 mx-auto opacity-45" />
             <div className="text-[14px]">尚未同步发射日程</div>
-            <button type="button" onClick={handleRefresh} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#4663AC] text-white">
+            <button type="button" onClick={handleRefresh} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] text-white">
               立即拉取
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-            {launches.map((ln) => (
+            {sortedLaunches.map((ln) => {
+              const targetMs = Date.parse(ln.net || '')
+              const isPast = !Number.isNaN(targetMs) && targetMs < nowMs
+              return (
               <article key={ln.id} className="monet-pane overflow-hidden flex flex-col">
-                <div className="relative aspect-[16/9] bg-[#E6ECF2] overflow-hidden">
-                  {ln.image_url ? (
-                    <img src={mediaUrl(ln.image_url)} alt={ln.name} loading="lazy" className="w-full h-full object-cover" />
+                <div className="relative aspect-[16/9] bg-[#ECEAF4] overflow-hidden">
+                  {ln.image_url && !brokenImgs[ln.id] ? (
+                    <img
+                      src={mediaUrl(ln.image_url)}
+                      alt={ln.name}
+                      loading="lazy"
+                      onError={() => setBrokenImgs((prev) => ({ ...prev, [ln.id]: true }))}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[#62738A]">
+                    <div className="w-full h-full flex items-center justify-center text-[#73708A]">
                       <Rocket className="w-9 h-9" />
                     </div>
                   )}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#182230]/80 via-[#182230]/35 to-transparent px-3.5 py-2.5 flex items-end justify-between">
+                  <div className="absolute inset-x-0 bottom-0 bg-[#1E1D2B]/80 px-3.5 py-2 flex items-center justify-between">
                     <span className="text-[14px] font-semibold tabular-nums text-white">{formatCountdown(ln.net, nowMs)}</span>
-                    <span className="text-[13px] font-medium text-white bg-[#182230]/60 px-2 py-0.5 rounded-[5px]">
-                      {ln.status_abbrev || ln.status_name || '待定'}
+                    <span className={`text-[12px] font-medium px-2 py-0.5 rounded-[5px] ${isPast ? 'bg-[#B5723D] text-white' : 'bg-[#5B5EA6] text-white'}`}>
+                      {isPast ? '已过窗口 · 待同步' : (ln.status_abbrev || ln.status_name || '待定')}
                     </span>
                   </div>
                 </div>
 
                 <div className="p-3.5 flex-1 flex flex-col gap-1.5">
-                  <h2 className="text-[15px] font-semibold text-[#182230] leading-snug">{ln.name}</h2>
-                  <div className="text-[13px] text-[#445368]">{ln.provider}{ln.orbit ? ` · ${ln.orbit}` : ''}</div>
-                  <div className="text-[13px] text-[#62738A] flex items-start gap-1">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#4663AC]" />
+                  <h2 className="text-[15px] font-semibold text-[#1E1D2B] leading-snug">{ln.name}</h2>
+                  <div className="text-[13px] text-[#4E4C63]">{ln.provider}{ln.orbit ? ` · ${ln.orbit}` : ''}</div>
+                  <div className="text-[13px] text-[#73708A] flex items-start gap-1">
+                    <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#5B5EA6]" />
                     <span>{ln.pad_name} · {ln.location_name}</span>
                   </div>
-                  {ln.mission_desc && <p className="text-[13px] text-[#445368] line-clamp-3 leading-relaxed">{ln.mission_desc}</p>}
-                  <div className="mt-auto pt-2.5 border-t border-[#DCE4EE] flex items-center justify-between gap-2">
-                    <span className="text-[13px] tabular-nums text-[#62738A]">
+                  {ln.mission_desc && <p className="text-[13px] text-[#4E4C63] line-clamp-3 leading-relaxed">{ln.mission_desc}</p>}
+                  <div className="mt-auto pt-2.5 border-t border-[#E0DDEA] flex items-center justify-between gap-2">
+                    <span className="text-[13px] tabular-nums text-[#73708A]">
                       {ln.net ? new Date(ln.net).toLocaleString('zh-CN') : '待定'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {ln.webcast_url && (
-                        <a href={ln.webcast_url} target="_blank" rel="noreferrer" className="p-1.5 rounded-[6px] text-[#445368] hover:text-[#4663AC] hover:bg-[#EBF0F9]">
+                        <a href={ln.webcast_url} target="_blank" rel="noreferrer" className="p-1.5 rounded-[6px] text-[#4E4C63] hover:text-[#5B5EA6] hover:bg-[#EEEFFA]">
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
                       <button
                         type="button"
                         onClick={() => onLoadLaunchToStudio(ln)}
-                        className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#EBF0F9] text-[#4663AC] hover:bg-[#4663AC] hover:text-white flex items-center gap-1 crisp-transition"
+                        className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#EEEFFA] text-[#5B5EA6] hover:bg-[#5B5EA6] hover:text-white flex items-center gap-1 crisp-transition"
                       >
                         <Send className="w-3 h-3" />
                         发射预告
@@ -124,7 +143,8 @@ export const LaunchesView: React.FC<Props> = ({ launches, onReload, onLoadLaunch
                   </div>
                 </div>
               </article>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

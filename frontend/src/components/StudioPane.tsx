@@ -221,10 +221,10 @@ export const StudioPane: React.FC<Props> = ({
   return (
     <section aria-label="B站图文动态创作台" className="monet-pane flex flex-col overflow-hidden h-full">
       {/* Compact Header */}
-      <div className="px-3 py-1.5 border-b border-[#DCE4EE] bg-[#F4F7FA] flex items-center justify-between shrink-0">
+      <div className="px-3 py-1.5 border-b border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-[#182230]">B站动态创作台</span>
-          <span className="text-[13px] tabular-nums text-[#62738A]">
+          <span className="text-[13px] font-semibold text-[#1E1D2B]">B站动态创作台</span>
+          <span className="text-[13px] tabular-nums text-[#73708A]">
             {stories.length} 素材 · {selectedImages.length}/9 图
           </span>
         </div>
@@ -234,7 +234,7 @@ export const StudioPane: React.FC<Props> = ({
               type="button"
               onClick={handleExtractMoreImages}
               disabled={extracting}
-              className="px-2 py-0.5 rounded-[6px] text-[13px] text-[#4663AC] hover:bg-[#EBF0F9] flex items-center gap-1"
+              className="px-2 py-0.5 rounded-[6px] text-[13px] text-[#5B5EA6] hover:bg-[#EEEFFA] flex items-center gap-1"
             >
               {extracting ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
               抓图
@@ -244,7 +244,7 @@ export const StudioPane: React.FC<Props> = ({
             type="button"
             onClick={() => setPreviewMode((p) => !p)}
             className={`px-2 py-0.5 rounded-[6px] text-[13px] flex items-center gap-1 ${
-              previewMode ? 'bg-[#EBF0F9] text-[#4663AC] font-medium' : 'text-[#445368] hover:bg-[#EDF2F7]'
+              previewMode ? 'bg-[#EEEFFA] text-[#5B5EA6] font-medium' : 'text-[#4E4C63] hover:bg-[#ECEAF4]'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export const StudioPane: React.FC<Props> = ({
             <button
               type="button"
               onClick={onClearAll}
-              className="p-1 rounded-[6px] text-[#62738A] hover:text-[#B84A5E] hover:bg-[#F9ECEF]"
+              className="p-1 rounded-[6px] text-[#73708A] hover:text-[#B84E65] hover:bg-[#F9ECF0]"
               title="清空"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -271,16 +271,16 @@ export const StudioPane: React.FC<Props> = ({
             {stories.map((s) => (
               <span
                 key={s.story_id}
-                className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-[6px] bg-[#F4F7FA] border border-[#DCE4EE] text-[13px] text-[#182230]"
+                className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-[6px] bg-[#F6F5FA] border border-[#E0DDEA] text-[13px] text-[#1E1D2B]"
               >
                 <span className="truncate max-w-[200px]">{s.title_zh || s.title}</span>
-                <button type="button" onClick={() => onRemoveStory(s.story_id)} className="text-[#62738A] hover:text-[#B84A5E]">
+                <button type="button" onClick={() => onRemoveStory(s.story_id)} className="text-[#73708A] hover:text-[#B84E65]">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </span>
             ))}
             {notamContext && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#F8EFE6] border border-[#E7D4C0] text-[13px] text-[#B8743B]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#F9F0E6] border border-[#E7D4C0] text-[13px] text-[#B5723D]">
                 <span className="truncate max-w-[180px]">航警：{notamContext.code || notamContext.title}</span>
                 <button type="button" onClick={onClearNotam}><X className="w-3.5 h-3.5" /></button>
               </span>
@@ -290,14 +290,14 @@ export const StudioPane: React.FC<Props> = ({
 
         {/* AI Rewrite Bar */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="flex bg-[#E6ECF2] p-0.5 rounded-[7px]">
+          <div className="flex bg-[#ECEAF4] p-0.5 rounded-[7px]">
             {STYLES.map((st) => (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => setStyle(st.id)}
                 className={`px-2 py-0.5 rounded-[5px] text-[13px] crisp-transition ${
-                  style === st.id ? 'bg-[#FAFCFE] text-[#4663AC] font-semibold shadow-sm' : 'text-[#445368]'
+                  style === st.id ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'
                 }`}
               >
                 {st.label}
@@ -315,7 +315,7 @@ export const StudioPane: React.FC<Props> = ({
             type="button"
             onClick={handleRewrite}
             disabled={rewriting}
-            className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#4663AC] hover:bg-[#375194] text-white disabled:opacity-50 flex items-center gap-1 shrink-0"
+            className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center gap-1 shrink-0"
           >
             {rewriting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             AI 改写
@@ -324,17 +324,17 @@ export const StudioPane: React.FC<Props> = ({
 
         {/* Editor or Preview */}
         {previewMode ? (
-          <div className="p-3 rounded-[9px] bg-[#F4F7FA] border border-[#DCE4EE] space-y-2.5">
+          <div className="p-3 rounded-[9px] bg-[#F6F5FA] border border-[#E0DDEA] space-y-2.5">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-[#DCE4EE] flex items-center justify-center text-[13px] font-semibold text-[#445368] overflow-hidden">
+              <div className="w-8 h-8 rounded-full bg-[#E0DDEA] flex items-center justify-center text-[13px] font-semibold text-[#4E4C63] overflow-hidden">
                 {bili.face ? <img src={mediaUrl(bili.face)} alt="" className="w-full h-full object-cover" /> : 'UP'}
               </div>
               <div className="text-[13px]">
-                <div className="font-semibold text-[#182230]">{bili.uname || '你的 B站账号'}</div>
-                <div className="text-[#62738A]">刚刚 · 图文动态预览</div>
+                <div className="font-semibold text-[#1E1D2B]">{bili.uname || '你的 B站账号'}</div>
+                <div className="text-[#73708A]">刚刚 · 图文动态预览</div>
               </div>
             </div>
-            <div className="text-[14px] leading-relaxed text-[#182230] whitespace-pre-wrap break-words">
+            <div className="text-[14px] leading-relaxed text-[#1E1D2B] whitespace-pre-wrap break-words">
               {content || '尚未输入文案'}
             </div>
             {selectedImages.length > 0 && (
@@ -349,6 +349,7 @@ export const StudioPane: React.FC<Props> = ({
           <div className="space-y-1.5">
             <textarea
               rows={6}
+              maxLength={2000}
               value={content}
               onChange={(e) => onContentChange(e.target.value)}
               placeholder="选中新闻按 E 载入，或点「AI 改写」生成 B站动态纯文本..."
@@ -356,35 +357,54 @@ export const StudioPane: React.FC<Props> = ({
             />
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1 flex-wrap">
-                {QUICK_TAGS.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => onContentChange(content + (content.endsWith(' ') || !content ? '' : ' ') + tag)}
-                    className="px-1.5 py-0.5 rounded-[5px] text-[13px] text-[#445368] hover:text-[#4663AC] hover:bg-[#EBF0F9]"
-                  >
-                    {tag}
-                  </button>
-                ))}
+                {QUICK_TAGS.map((tag) => {
+                  const exists = content.includes(tag)
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        if (exists) {
+                          onToast(`正文中已包含 ${tag}`, 'info')
+                          return
+                        }
+                        const sep = content.endsWith(' ') || content.endsWith('\n') || !content ? '' : ' '
+                        const next = content + sep + tag
+                        if (next.length > 2000) {
+                          onToast('已达 2000 字上限', 'info')
+                          return
+                        }
+                        onContentChange(next)
+                      }}
+                      className={`px-1.5 py-0.5 rounded-[5px] text-[13px] crisp-transition ${
+                        exists
+                          ? 'bg-[#EEEFFA] text-[#5B5EA6] font-medium'
+                          : 'text-[#4E4C63] hover:text-[#5B5EA6] hover:bg-[#EEEFFA]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  )
+                })}
               </div>
-              <span className="text-[13px] tabular-nums text-[#62738A]">{content.length}/2000</span>
+              <span className="text-[13px] tabular-nums text-[#73708A]">{content.length}/2000</span>
             </div>
           </div>
         )}
 
         {/* Image Strip */}
-        <div className="space-y-2 pt-2 border-t border-[#DCE4EE]">
-          <div className="flex items-center justify-between text-[13px] text-[#445368]">
+        <div className="space-y-2 pt-2 border-t border-[#E0DDEA]">
+          <div className="flex items-center justify-between text-[13px] text-[#4E4C63]">
             <span>已选配图 ({selectedImages.length}/9)</span>
             <div className="flex items-center gap-2.5">
-              <button type="button" onClick={onGoToNotamMap} className="hover:text-[#4663AC] flex items-center gap-1">
+              <button type="button" onClick={onGoToNotamMap} className="hover:text-[#5B5EA6] flex items-center gap-1">
                 <MapIcon className="w-3.5 h-3.5" /> 航警图
               </button>
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className="text-[#4663AC] font-medium hover:underline flex items-center gap-1"
+                className="text-[#5B5EA6] font-medium hover:underline flex items-center gap-1"
               >
                 {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 上传
@@ -396,12 +416,12 @@ export const StudioPane: React.FC<Props> = ({
           {selectedImages.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
               {selectedImages.map((u, idx) => (
-                <div key={u + idx} className="relative group rounded-[7px] overflow-hidden aspect-[3/2] bg-[#E6ECF2]">
+                <div key={u + idx} className="relative group rounded-[7px] overflow-hidden aspect-[3/2] bg-[#ECEAF4]">
                   <img src={mediaUrl(u)} alt="" className="w-full h-full object-cover" />
-                  <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-[#4663AC] text-white text-[12px] tabular-nums font-semibold flex items-center justify-center">
+                  <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-[#5B5EA6] text-white text-[12px] tabular-nums font-semibold flex items-center justify-center">
                     {idx + 1}
                   </span>
-                  <div className="absolute inset-x-0 bottom-0 bg-[#182230]/75 opacity-0 group-hover:opacity-100 crisp-transition flex items-center justify-around py-0.5">
+                  <div className="absolute inset-x-0 bottom-0 bg-[#1E1D2B]/75 opacity-0 group-hover:opacity-100 crisp-transition flex items-center justify-around py-0.5">
                     <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} className="p-0.5 text-white disabled:opacity-30">
                       <ArrowLeft className="w-3 h-3" />
                     </button>
@@ -427,12 +447,12 @@ export const StudioPane: React.FC<Props> = ({
                     type="button"
                     onClick={() => toggleImage(u)}
                     className={`relative rounded-[6px] overflow-hidden aspect-[3/2] ${
-                      picked ? 'ring-2 ring-[#4663AC]' : 'opacity-75 hover:opacity-100'
+                      picked ? 'ring-2 ring-[#5B5EA6]' : 'opacity-75 hover:opacity-100'
                     }`}
                   >
                     <img src={mediaUrl(u)} alt="" loading="lazy" className="w-full h-full object-cover" />
                     {picked && (
-                      <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#4663AC] text-white flex items-center justify-center">
+                      <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#5B5EA6] text-white flex items-center justify-center">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
                       </span>
                     )}
@@ -445,12 +465,12 @@ export const StudioPane: React.FC<Props> = ({
       </div>
 
       {/* Footer */}
-      <div className="px-3 py-2 border-t border-[#DCE4EE] bg-[#F4F7FA] flex items-center gap-2 shrink-0">
+      <div className="px-3 py-2 border-t border-[#E0DDEA] bg-[#F6F5FA] flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={handleSaveDraft}
           disabled={saving}
-          className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FAFCFE] border border-[#C5D2E0] text-[#445368] hover:text-[#182230] flex items-center gap-1"
+          className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FCFBFE] border border-[#CBC6DC] text-[#4E4C63] hover:text-[#1E1D2B] flex items-center gap-1"
         >
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           存草稿
@@ -459,7 +479,7 @@ export const StudioPane: React.FC<Props> = ({
           type="button"
           onClick={handlePublish}
           disabled={publishing}
-          className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#4663AC] hover:bg-[#375194] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+          className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
         >
           {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           {bili.logged_in ? '发布到 B站动态' : '绑定 B站后发布'}

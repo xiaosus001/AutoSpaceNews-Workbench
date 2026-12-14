@@ -75,17 +75,17 @@ export const TopBar: React.FC<Props> = ({
   const stageLabel = STAGE_LABELS[status?.stage || ''] || '同步中'
 
   return (
-    <header className="h-[48px] shrink-0 monet-bar px-3.5 flex items-center justify-between gap-3 select-none z-30">
+    <header className="h-[48px] shrink-0 monet-bar px-2.5 lg:px-3.5 flex items-center justify-between gap-2 select-none z-30 overflow-hidden">
       {/* Brand + Tabs */}
-      <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center gap-2 lg:gap-3 min-w-0 flex-1 overflow-hidden">
         <div className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded-[7px] bg-[#4663AC] text-white flex items-center justify-center">
+          <div className="w-7 h-7 rounded-[7px] bg-[#5B5EA6] text-white flex items-center justify-center">
             <Rocket className="w-3.5 h-3.5" />
           </div>
-          <span className="text-[14px] font-semibold tracking-tight text-[#182230]">AutoSpaceNews</span>
+          <span className="hidden md:inline text-[14px] font-semibold tracking-tight text-[#1E1D2B]">AutoSpaceNews</span>
         </div>
 
-        <nav className="flex items-center gap-0.5 overflow-x-auto" aria-label="主视图">
+        <nav className="flex items-center gap-0.5 min-w-0 overflow-hidden" aria-label="主视图">
           {tabs.map((t) => {
             const active = activeTab === t.id
             return (
@@ -93,23 +93,25 @@ export const TopBar: React.FC<Props> = ({
                 key={t.id}
                 type="button"
                 onClick={() => onTabChange(t.id)}
-                className={`px-2.5 py-1 rounded-[7px] text-[13px] font-medium flex items-center gap-1.5 crisp-transition whitespace-nowrap ${
+                title={t.label}
+                aria-label={t.label}
+                className={`px-1.5 sm:px-2 lg:px-2.5 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium flex items-center gap-1 crisp-transition whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#EBF0F9] text-[#4663AC]'
-                    : 'text-[#445368] hover:text-[#182230] hover:bg-[#EDF2F7]'
+                    ? 'bg-[#EEEFFA] text-[#5B5EA6]'
+                    : 'text-[#4E4C63] hover:text-[#1E1D2B] hover:bg-[#ECEAF4]'
                 }`}
               >
                 {t.icon}
-                <span>{t.label}</span>
-                {t.count ? <span className="tabular-nums text-[#62738A]">({t.count})</span> : null}
+                <span className="hidden sm:inline">{t.label}</span>
+                {t.count ? <span className="tabular-nums text-[#73708A]">({t.count})</span> : null}
               </button>
             )
           })}
         </nav>
 
-        {/* Multi-pane Layout Presets (Visible on Workbench) */}
+        {/* Multi-pane Layout Presets (Visible on wide Workbench >= 1280px) */}
         {activeTab === 'workbench' && (
-          <div className="hidden lg:flex items-center gap-0.5 pl-3 ml-1 border-l border-[#DCE4EE]">
+          <div className="hidden xl:flex items-center gap-0.5 pl-2.5 ml-0.5 border-l border-[#E0DDEA] shrink-0">
             {presets.map((p) => {
               const active = layoutPreset === p.id
               return (
@@ -118,10 +120,10 @@ export const TopBar: React.FC<Props> = ({
                   type="button"
                   title={p.title}
                   onClick={() => onLayoutChange(p.id)}
-                  className={`px-2.5 py-1 rounded-[7px] text-[13px] flex items-center gap-1 crisp-transition ${
+                  className={`px-2 py-1 rounded-[7px] text-[12px] flex items-center gap-1 crisp-transition whitespace-nowrap ${
                     active
-                      ? 'bg-[#182230] text-white font-medium'
-                      : 'text-[#445368] hover:bg-[#EDF2F7]'
+                      ? 'bg-[#1E1D2B] text-white font-medium'
+                      : 'text-[#4E4C63] hover:bg-[#ECEAF4]'
                   }`}
                 >
                   {p.icon}
@@ -134,15 +136,15 @@ export const TopBar: React.FC<Props> = ({
       </div>
 
       {/* Right Status & Actions */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         {/* Off-peak & Schedule Indicator */}
         <button
           type="button"
           onClick={onOpenSettings}
-          className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[13px] tabular-nums border crisp-transition ${
+          className={`hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] tabular-nums border crisp-transition whitespace-nowrap ${
             status?.is_offpeak
-              ? 'bg-[#E9F3EE] border-[#C5DFD2] text-[#3F7D63] font-medium'
-              : 'bg-[#F4F7FA] border-[#DCE4EE] text-[#445368] hover:border-[#C5D2E0]'
+              ? 'bg-[#E8F3EE] border-[#C4DDD2] text-[#3D7A68] font-medium'
+              : 'bg-[#F6F5FA] border-[#E0DDEA] text-[#4E4C63] hover:border-[#CBC6DC]'
           }`}
           title="点击调整早晚定时刷新时间（北京时间 00:30–08:30 为 DeepSeek 谷价 5 折时段）"
         >
@@ -155,50 +157,53 @@ export const TopBar: React.FC<Props> = ({
         </button>
 
         {isRunning ? (
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium px-2.5 py-1 rounded-[7px] bg-[#EBF0F9] text-[#4663AC]">
+          <div className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium px-2 py-1 rounded-[7px] bg-[#EEEFFA] text-[#5B5EA6] whitespace-nowrap">
               <Activity className="w-3.5 h-3.5 animate-pulse" />
-              {stageLabel}
+              <span className="hidden md:inline">{stageLabel}</span>
             </span>
             <button
               type="button"
               onClick={onCancel}
-              className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#F9ECEF] text-[#B84A5E] hover:bg-rose-100 flex items-center gap-1"
+              aria-label="停止同步"
+              className="px-2 py-1 rounded-[7px] text-[12px] font-medium bg-[#F9ECF0] text-[#B84E65] hover:bg-rose-100 flex items-center gap-1"
             >
               <Square className="w-3 h-3 fill-current" />
-              停止
+              <span className="hidden sm:inline">停止</span>
             </button>
           </div>
         ) : (
           <button
             type="button"
             onClick={onRefresh}
-            className="px-3 py-1 rounded-[7px] text-[13px] font-medium bg-[#4663AC] hover:bg-[#375194] text-white flex items-center gap-1.5 crisp-transition"
+            aria-label="立即同步"
+            className="px-2.5 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium bg-[#5B5EA6] hover:bg-[#484B8F] text-white flex items-center gap-1 crisp-transition whitespace-nowrap"
             title="立即同步（快捷键 R）"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>同步</span>
+            <span className="hidden sm:inline">同步</span>
           </button>
         )}
 
         <button
           type="button"
           onClick={onOpenBiliModal}
-          className={`px-2.5 py-1 rounded-[7px] text-[13px] font-medium border flex items-center gap-1.5 crisp-transition ${
+          aria-label="绑定 B站"
+          className={`px-2 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium border flex items-center gap-1 crisp-transition whitespace-nowrap ${
             bili.logged_in
-              ? 'bg-[#FAFCFE] border-[#DCE4EE] text-[#182230] hover:border-[#C5D2E0]'
-              : 'bg-[#F4F7FA] border-[#DCE4EE] text-[#445368] hover:text-[#182230]'
+              ? 'bg-[#FCFBFE] border-[#E0DDEA] text-[#1E1D2B] hover:border-[#CBC6DC]'
+              : 'bg-[#F6F5FA] border-[#E0DDEA] text-[#4E4C63] hover:text-[#1E1D2B]'
           }`}
         >
           {bili.logged_in ? (
             <>
-              <UserCheck className="w-3.5 h-3.5 text-[#3F7D63]" />
-              <span className="max-w-[84px] truncate">{bili.uname || 'B站已连'}</span>
+              <UserCheck className="w-3.5 h-3.5 text-[#3D7A68]" />
+              <span className="hidden md:inline max-w-[76px] truncate">{bili.uname || 'B站已连'}</span>
             </>
           ) : (
             <>
               <UserPlus className="w-3.5 h-3.5" />
-              <span>绑定 B站</span>
+              <span className="hidden md:inline">绑定 B站</span>
             </>
           )}
         </button>
@@ -206,7 +211,7 @@ export const TopBar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onOpenCosts}
-          className="p-1.5 rounded-[7px] border border-[#DCE4EE] bg-[#FAFCFE] text-[#445368] hover:text-[#182230] hover:border-[#C5D2E0]"
+          className="p-1.5 rounded-[7px] border border-[#E0DDEA] bg-[#FCFBFE] text-[#4E4C63] hover:text-[#1E1D2B] hover:border-[#CBC6DC]"
           aria-label="Token 统计"
           title="Token 统计与费用"
         >
@@ -216,13 +221,13 @@ export const TopBar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="p-1.5 rounded-[7px] border border-[#DCE4EE] bg-[#FAFCFE] text-[#445368] hover:text-[#182230] hover:border-[#C5D2E0] relative"
+          className="p-1.5 rounded-[7px] border border-[#E0DDEA] bg-[#FCFBFE] text-[#4E4C63] hover:text-[#1E1D2B] hover:border-[#CBC6DC] relative"
           aria-label="设置"
           title="AI、定时刷新与中国航警设置"
         >
           <Settings className="w-4 h-4" />
           {status && !status.has_key && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#B8743B]" />
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#B5723D]" />
           )}
         </button>
       </div>

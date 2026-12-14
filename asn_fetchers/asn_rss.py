@@ -3,10 +3,12 @@ ASN 2.0 - RSS/Atom 数据源抓取器
 从 SQLite 动态读取启用的 RSS 源，并发抓取、提取文章配图并记录源健康状态。
 """
 import asyncio
+import html
 import logging
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import feedparser
 import httpx
@@ -16,6 +18,8 @@ import asn_db as db
 from asn_fetchers.asn_media import extract_rss_images, validate_public_url
 
 logger = logging.getLogger(__name__)
+
+_RATE_SENSITIVE_HOSTS = ("nasa.gov", "news.google.com", "rsshub.app")
 
 
 def _parse_entry_time(entry) -> str:
@@ -36,22 +40,62 @@ def _extract_content(entry) -> str:
     elif hasattr(entry, "description") and entry.description:
         content = entry.description
     content = re.sub(r"<[^>]+>", " ", str(content))
+    content = html.unescape(html.unescape(content)).replace("\xa0", " ")
     content = re.sub(r"\s+", " ", content).strip()
     if len(content) > config.CONTENT_PREVIEW:
         content = content[:config.CONTENT_PREVIEW]
     return content
 
 
-async def _fetch_single_feed(client: httpx.AsyncClient, source: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _host_key(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    for sensitive in _RATE_SENSITIVE_HOSTS:
+        if host == sensitive or host.endswith("." + sensitive):
+            return sensitive
+    return host or "default"
+
+
+async def _fetch_single_feed(
+    client: httpx.AsyncClient,
+    source: Dict[str, Any],
+    host_sem: asyncio.Semaphore,
+    is_sensitive: bool,
+) -> List[Dict[str, Any]]:
     articles: List[Dict[str, Any]] = []
     src_id = source.get("id", "")
     try:
-        resp = await client.get(source["url"])
-        resp.raise_for_status()
+        async with host_sem:
+            resp = None
+            last_err: Optional[Exception] = None
+            for attempt in range(3):
+                try:
+                    resp = await client.get(
+                        source["url"],
+                        headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.8"},
+                    )
+                    if resp.status_code in (429, 503) and attempt < 2:
+                        retry_after = resp.headers.get("Retry-After", "")
+                        delay = min(5.0, float(retry_after)) if retry_after.isdigit() else (1.5 * (2 ** attempt))
+                        await asyncio.sleep(delay)
+                        continue
+                    resp.raise_for_status()
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    if attempt < 2 and ("429" in str(exc) or "503" in str(exc)):
+                        await asyncio.sleep(1.5 * (2 ** attempt))
+                        continue
+                    raise
+            if is_sensitive:
+                await asyncio.sleep(0.8)
+
+        if resp is None:
+            raise last_err or RuntimeError("empty response")
+
         feed = feedparser.parse(resp.text)
 
         for entry in feed.entries[:30]:
-            title = (entry.get("title") or "").strip()
+            title = html.unescape(html.unescape((entry.get("title") or "").strip())).replace("\xa0", " ").strip()
             if not title:
                 continue
             link = (entry.get("link") or "").strip()
@@ -89,8 +133,22 @@ async def fetch(channel_id: Optional[str] = None) -> List[Dict[str, Any]]:
     if not sources:
         return []
 
+    host_sems: Dict[str, asyncio.Semaphore] = {}
+    for src in sources:
+        hk = _host_key(src["url"])
+        if hk not in host_sems:
+            host_sems[hk] = asyncio.Semaphore(1 if hk in _RATE_SENSITIVE_HOSTS else 2)
+
     async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=25.0)) as client:
-        tasks = [_fetch_single_feed(client, src) for src in sources]
+        tasks = [
+            _fetch_single_feed(
+                client,
+                src,
+                host_sems[_host_key(src["url"])],
+                _host_key(src["url"]) in _RATE_SENSITIVE_HOSTS,
+            )
+            for src in sources
+        ]
         results = await asyncio.gather(*tasks)
 
     articles: List[Dict[str, Any]] = []
