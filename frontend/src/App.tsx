@@ -851,6 +851,10 @@ export default function App() {
                       setStudioDraftId(id)
                       loadCoreMeta()
                     }}
+                    onStoryUpdated={(updated) => {
+                      setStories((prev) => prev.map((x) => (x.story_id === updated.story_id ? updated : x)))
+                      setStudioStories((prev) => prev.map((x) => (x.story_id === updated.story_id ? updated : x)))
+                    }}
                     onToast={showToast}
                   />
                 </div>

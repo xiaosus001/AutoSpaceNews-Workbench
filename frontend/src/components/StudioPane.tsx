@@ -39,6 +39,7 @@ interface Props {
   onGoToNotamMap: () => void
   onPublished: (publishUrl: string) => void
   onDraftSaved: (draftId: string) => void
+  onStoryUpdated?: (updated: Story) => void
   onToast: (msg: string, type?: 'info' | 'success' | 'error') => void
 }
 
@@ -71,6 +72,7 @@ export const StudioPane: React.FC<Props> = ({
   onGoToNotamMap,
   onPublished,
   onDraftSaved,
+  onStoryUpdated,
   onToast,
 }) => {
   const [target, setTarget] = useState<'bili' | 'feishu'>('bili')
@@ -89,10 +91,79 @@ export const StudioPane: React.FC<Props> = ({
   const [fsGenerating, setFsGenerating] = useState(false)
   const [fsWriting, setFsWriting] = useState(false)
   const [fsConfirmWrite, setFsConfirmWrite] = useState(false)
+  const [fillingShortField, setFillingShortField] = useState('')
 
+  // Auto-seed Feishu dynamic form whenever a story is loaded via 「入稿」 or schema syncs
   useEffect(() => {
+    const primary = stories[0]
     setFsConfirmWrite(false)
-  }, [stories[0]?.story_id])
+    if (!primary || editableFields.length === 0) return
+
+    const primaryUrl = primary.sources?.[0]?.url || ''
+    const pubDate = (primary.published_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10)
+    const orgs = (primary.tags?.organizations || []).slice(0, 3).join('、')
+    const isCn = (primary.tags?.countries || []).includes('中国')
+    const next: Record<string, string> = {}
+    let extraTextIdx = 0
+
+    for (const f of editableFields) {
+      if (f.type === 1) {
+        if (f.is_primary) {
+          next[f.field_name] = primary.title_zh || primary.title || ''
+        } else if (extraTextIdx === 0) {
+          next[f.field_name] = primary.short_text || primary.summary || ''
+          extraTextIdx++
+        } else if (extraTextIdx === 1) {
+          next[f.field_name] = orgs
+          extraTextIdx++
+        } else {
+          next[f.field_name] = ''
+          extraTextIdx++
+        }
+      } else if (f.type === 5) {
+        next[f.field_name] = pubDate
+      } else if (f.type === 15) {
+        next[f.field_name] = primaryUrl
+      } else if (f.type === 3 && f.options?.length) {
+        const cnOpt = f.options.find((o) => o.includes('国内') || o.includes('中国'))
+        const intlOpt = f.options.find((o) => o.includes('国外') || o.includes('国际') || o.includes('海外'))
+        if (cnOpt && intlOpt) {
+          next[f.field_name] = isCn ? cnOpt : intlOpt
+        } else {
+          next[f.field_name] = f.options[0]
+        }
+      }
+    }
+    setFsValues(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stories[0]?.story_id, stories[0]?.short_text, feishu.fields.length])
+
+  const handleFillShort400 = async (fieldName: string) => {
+    const primary = stories[0]
+    if (!primary) {
+      onToast('请先选择一条新闻素材', 'error')
+      return
+    }
+    if (primary.short_text) {
+      setFsValues((prev) => ({ ...prev, [fieldName]: primary.short_text || '' }))
+      setFsConfirmWrite(false)
+      onToast(`已填入约 400 字短文本（${primary.short_text.length}字，本地缓存秒填）`, 'success')
+      return
+    }
+    setFillingShortField(fieldName)
+    try {
+      const res = await api.getStoryDigest(primary.story_id, false)
+      const shortTxt = res.short_text || primary.summary || ''
+      setFsValues((prev) => ({ ...prev, [fieldName]: shortTxt }))
+      setFsConfirmWrite(false)
+      if (res.story) onStoryUpdated?.(res.story)
+      onToast(`已生成并填入 400 字短文本（${shortTxt.length}字）`, 'success')
+    } catch (e: any) {
+      onToast(e.message || '生成 400 字短文本失败', 'error')
+    } finally {
+      setFillingShortField('')
+    }
+  }
 
   const handleFeishuGenerate = async () => {
     const primary = stories[0]
@@ -448,7 +519,21 @@ export const StudioPane: React.FC<Props> = ({
                   }
                   return (
                     <div key={f.field_name} className="space-y-1">
-                      <label className="text-[12px] font-medium text-[#4E4C63] block">{f.field_name}</label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[12px] font-medium text-[#4E4C63]">{f.field_name}</label>
+                        {f.type === 1 && !f.is_primary && stories[0] && (
+                          <button
+                            type="button"
+                            onClick={() => handleFillShort400(f.field_name)}
+                            disabled={fillingShortField === f.field_name}
+                            className="text-[11px] font-medium text-[#5B5EA6] hover:underline disabled:opacity-50 inline-flex items-center gap-1"
+                            title="若已汇总则秒填，未汇总则自动生成约 400 字缩略短文并填入"
+                          >
+                            {fillingShortField === f.field_name && <Loader2 className="w-3 h-3 animate-spin" />}
+                            {stories[0].short_text ? '填入400字短文' : '生成并填入400字短文'}
+                          </button>
+                        )}
+                      </div>
                       {f.type === 3 && f.options?.length ? (
                         <select
                           value={val}
