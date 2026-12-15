@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { api, mediaUrl } from './api'
 import { DraftsView } from './components/DraftsView'
+import { FeishuAuthModal } from './components/FeishuAuthModal'
 import { FilterSidebar } from './components/FilterSidebar'
 import { LaunchesView } from './components/LaunchesView'
 import { BiliAuthModal, CostsModal, SettingsModal } from './components/Modals'
@@ -30,6 +31,7 @@ import type {
   Channel,
   DraftItem,
   FacetsData,
+  FeishuStatus,
   FilterState,
   LaunchItem,
   LaunchSite,
@@ -69,6 +71,17 @@ export default function App() {
 
   const [status, setStatus] = useState<UpdateStatus | null>(null)
   const [bili, setBili] = useState<BiliAccount>({ logged_in: false })
+  const [feishu, setFeishu] = useState<FeishuStatus>({
+    has_app: false,
+    app_id: '',
+    table_url: '',
+    logged_in: false,
+    user_name: '',
+    user_open_id: '',
+    avatar_url: '',
+    redirect_uri: '',
+    fields: [],
+  })
   const [channels, setChannels] = useState<Channel[]>([])
   const [sources, setSources] = useState<SourceItem[]>([])
   const [facets, setFacets] = useState<FacetsData | null>(null)
@@ -109,6 +122,7 @@ export default function App() {
   const [studioCandidates, setStudioCandidates] = useState<string[]>([])
 
   const [biliModalOpen, setBiliModalOpen] = useState(false)
+  const [feishuModalOpen, setFeishuModalOpen] = useState(false)
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
   const [costsModalOpen, setCostsModalOpen] = useState(false)
   const [readerStory, setReaderStory] = useState<Story | null>(null)
@@ -123,6 +137,20 @@ export default function App() {
     const t = window.setTimeout(() => setToast(null), 3800)
     return () => window.clearTimeout(t)
   }, [toast])
+
+  useEffect(() => {
+    api.getFeishuStatus().then(setFeishu).catch(() => {})
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data?.type === 'feishu_auth_ok') {
+        api.getFeishuStatus().then((st) => {
+          setFeishu(st)
+          showToast(`飞书个人账号已绑定：${st.user_name || '成功'}`, 'success')
+        }).catch(() => {})
+      }
+    }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [showToast])
 
   // Mouse drag handlers for multi-pane terminal resizing
   const startDragLeft = (e: React.MouseEvent) => {
@@ -454,9 +482,11 @@ export default function App() {
         onLayoutChange={setLayoutPreset}
         status={status}
         bili={bili}
+        feishu={feishu}
         onRefresh={handleRefresh}
         onCancel={handleCancel}
         onOpenBiliModal={() => setBiliModalOpen(true)}
+        onOpenFeishuModal={() => setFeishuModalOpen(true)}
         onOpenSettings={() => setSettingsModalOpen(true)}
         onOpenCosts={() => setCostsModalOpen(true)}
         draftCount={drafts.filter((d) => d.status === 'draft').length}
@@ -796,6 +826,7 @@ export default function App() {
                     selectedImages={studioImages}
                     candidateImages={studioCandidates}
                     bili={bili}
+                    feishu={feishu}
                     onContentChange={setStudioContent}
                     onSelectedImagesChange={setStudioImages}
                     onAddCandidateImages={(imgs) => addUniqueImages(imgs, false)}
@@ -810,6 +841,7 @@ export default function App() {
                       setStudioCandidates([])
                     }}
                     onOpenBiliModal={() => setBiliModalOpen(true)}
+                    onOpenFeishuModal={() => setFeishuModalOpen(true)}
                     onGoToNotamMap={() => setActiveTab('notams')}
                     onPublished={() => {
                       loadNewsAndFacets(filters)
@@ -855,6 +887,13 @@ export default function App() {
       )}
 
       <BiliAuthModal open={biliModalOpen} account={bili} onClose={() => setBiliModalOpen(false)} onUpdated={setBili} onToast={showToast} />
+      <FeishuAuthModal
+        open={feishuModalOpen}
+        status={feishu}
+        onClose={() => setFeishuModalOpen(false)}
+        onUpdated={setFeishu}
+        onToast={showToast}
+      />
       <SettingsModal open={settingsModalOpen} onClose={() => setSettingsModalOpen(false)} onSaved={() => { loadCoreMeta(); loadNotams() }} onToast={showToast} />
       <CostsModal open={costsModalOpen} onClose={() => setCostsModalOpen(false)} />
       <StoryReaderModal

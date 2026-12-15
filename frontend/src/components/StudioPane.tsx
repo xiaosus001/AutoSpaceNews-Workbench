@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Copy,
   Eye,
   ImagePlus,
   Loader2,
@@ -10,12 +11,13 @@ import {
   Save,
   Send,
   Sparkles,
+  Table2,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
 import { api, mediaUrl } from '../api'
-import type { BiliAccount, NotamItem, Story } from '../types'
+import type { BiliAccount, FeishuStatus, NotamItem, Story } from '../types'
 
 interface Props {
   stories: Story[]
@@ -25,6 +27,7 @@ interface Props {
   selectedImages: string[]
   candidateImages: string[]
   bili: BiliAccount
+  feishu: FeishuStatus
   onContentChange: (v: string) => void
   onSelectedImagesChange: (imgs: string[]) => void
   onAddCandidateImages: (imgs: string[]) => void
@@ -32,6 +35,7 @@ interface Props {
   onClearNotam: () => void
   onClearAll: () => void
   onOpenBiliModal: () => void
+  onOpenFeishuModal: () => void
   onGoToNotamMap: () => void
   onPublished: (publishUrl: string) => void
   onDraftSaved: (draftId: string) => void
@@ -55,6 +59,7 @@ export const StudioPane: React.FC<Props> = ({
   selectedImages,
   candidateImages,
   bili,
+  feishu,
   onContentChange,
   onSelectedImagesChange,
   onAddCandidateImages,
@@ -62,11 +67,13 @@ export const StudioPane: React.FC<Props> = ({
   onClearNotam,
   onClearAll,
   onOpenBiliModal,
+  onOpenFeishuModal,
   onGoToNotamMap,
   onPublished,
   onDraftSaved,
   onToast,
 }) => {
+  const [target, setTarget] = useState<'bili' | 'feishu'>('bili')
   const [style, setStyle] = useState<string>('breaking')
   const [customPrompt, setCustomPrompt] = useState('')
   const [rewriting, setRewriting] = useState(false)
@@ -76,6 +83,89 @@ export const StudioPane: React.FC<Props> = ({
   const [saving, setSaving] = useState(false)
   const [previewMode, setPreviewMode] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const editableFields = (feishu.fields || []).filter((f) => [1, 2, 3, 4, 5, 15].includes(f.type))
+  const [fsValues, setFsValues] = useState<Record<string, string>>({})
+  const [fsGenerating, setFsGenerating] = useState(false)
+  const [fsWriting, setFsWriting] = useState(false)
+  const [fsConfirmWrite, setFsConfirmWrite] = useState(false)
+
+  useEffect(() => {
+    setFsConfirmWrite(false)
+  }, [stories[0]?.story_id])
+
+  const handleFeishuGenerate = async () => {
+    const primary = stories[0]
+    if (!primary) {
+      onToast('请先从左侧选择一条新闻（快捷键 E 载入）', 'error')
+      return
+    }
+    if (!editableFields.length) {
+      onOpenFeishuModal()
+      onToast('请先在飞书绑定弹窗中点击「只读检测表头」', 'info')
+      return
+    }
+    setFsGenerating(true)
+    try {
+      const res = await api.generateFeishuRow({
+        story_id: primary.story_id,
+        fields: feishu.fields,
+        custom_instruction: customPrompt,
+      })
+      setFsValues(res.values || {})
+      setFsConfirmWrite(false)
+      onToast(res.used_ai ? 'AI 已按表格表头填好全部字段' : '已按基础规则填充字段', 'success')
+    } catch (e: any) {
+      onToast(e.message || 'AI 填充失败', 'error')
+    } finally {
+      setFsGenerating(false)
+    }
+  }
+
+  const handleCopyFeishuRow = async () => {
+    const lines = Object.entries(fsValues)
+      .filter(([, v]) => String(v || '').trim())
+      .map(([k, v]) => `${k}：${v}`)
+      .join('\n')
+    if (!lines) return
+    try {
+      await navigator.clipboard.writeText(lines)
+      onToast('已复制该行全部字段内容，可直接粘贴', 'success')
+    } catch {
+      onToast('复制失败', 'error')
+    }
+  }
+
+  const handleFeishuWrite = async () => {
+    if (!feishu.logged_in || !feishu.table_url) {
+      onOpenFeishuModal()
+      return
+    }
+    if (!Object.values(fsValues).some((v) => String(v || '').trim())) {
+      onToast('请先点击「AI 按表头填充」或手动填写字段', 'error')
+      return
+    }
+    if (!fsConfirmWrite) {
+      setFsConfirmWrite(true)
+      return
+    }
+    setFsWriting(true)
+    setFsConfirmWrite(false)
+    try {
+      const res = await api.writeFeishuRow({
+        values: fsValues,
+        images: selectedImages.slice(0, 5),
+        story_ids: stories.map((s) => s.story_id),
+        include_author: true,
+      })
+      onToast(`已写入飞书多维表格（附 ${res.uploaded_images} 张配图）`, 'success')
+      onPublished(res.table_url)
+    } catch (e: any) {
+      onToast(e.message || '写入飞书失败（可用左侧「复制行」手动粘贴）', 'error')
+    } finally {
+      setFsWriting(false)
+    }
+  }
 
   const handleRewrite = async () => {
     if (stories.length === 0 && !notamContext) {
@@ -220,15 +310,35 @@ export const StudioPane: React.FC<Props> = ({
 
   return (
     <section aria-label="B站图文动态创作台" className="monet-pane flex flex-col overflow-hidden h-full">
-      {/* Compact Header */}
-      <div className="px-3 py-1.5 border-b border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-[#1E1D2B]">B站动态创作台</span>
-          <span className="text-[13px] tabular-nums text-[#73708A]">
-            {stories.length} 素材 · {selectedImages.length}/9 图
+      {/* Compact Header with Bilibili / Feishu Target Switch */}
+      <div className="px-3 py-1.5 border-b border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex bg-[#ECEAF4] p-0.5 rounded-[7px] text-[12px] shrink-0">
+            <button
+              type="button"
+              onClick={() => setTarget('bili')}
+              className={`px-2 py-0.5 rounded-[5px] crisp-transition ${
+                target === 'bili' ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'
+              }`}
+            >
+              B站动态
+            </button>
+            <button
+              type="button"
+              onClick={() => setTarget('feishu')}
+              className={`px-2 py-0.5 rounded-[5px] flex items-center gap-1 crisp-transition ${
+                target === 'feishu' ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'
+              }`}
+            >
+              <Table2 className="w-3 h-3" />
+              飞书表格
+            </button>
+          </div>
+          <span className="text-[12px] tabular-nums text-[#73708A] truncate">
+            {stories.length} 素材 · {selectedImages.length}/{target === 'feishu' ? 3 : 9} 图
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           {stories.length > 0 && (
             <button
               type="button"
@@ -240,20 +350,27 @@ export const StudioPane: React.FC<Props> = ({
               抓图
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setPreviewMode((p) => !p)}
-            className={`px-2 py-0.5 rounded-[6px] text-[13px] flex items-center gap-1 ${
-              previewMode ? 'bg-[#EEEFFA] text-[#5B5EA6] font-medium' : 'text-[#4E4C63] hover:bg-[#ECEAF4]'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            {previewMode ? '编辑' : '预览'}
-          </button>
-          {(stories.length > 0 || content || selectedImages.length > 0 || notamContext) && (
+          {target === 'bili' && (
             <button
               type="button"
-              onClick={onClearAll}
+              onClick={() => setPreviewMode((p) => !p)}
+              className={`px-2 py-0.5 rounded-[6px] text-[13px] flex items-center gap-1 ${
+                previewMode ? 'bg-[#EEEFFA] text-[#5B5EA6] font-medium' : 'text-[#4E4C63] hover:bg-[#ECEAF4]'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {previewMode ? '编辑' : '预览'}
+            </button>
+          )}
+          {(stories.length > 0 || content || selectedImages.length > 0 || notamContext || Object.keys(fsValues).length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearAll()
+                setFsValues({})
+                setFsConfirmWrite(false)
+              }}
+              aria-label="清空创作台"
               className="p-1 rounded-[6px] text-[#73708A] hover:text-[#B84E65] hover:bg-[#F9ECF0]"
               title="清空"
             >
@@ -288,6 +405,97 @@ export const StudioPane: React.FC<Props> = ({
           </div>
         )}
 
+        {target === 'feishu' ? (
+          /* Dynamic Schema-Driven Feishu Bitable Form */
+          <div className="space-y-2.5 text-[13px]">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={customPrompt}
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                placeholder="可选：补充填写偏好"
+                className="flex-1 min-w-[100px] px-2.5 py-1 rounded-[7px] text-[13px] monet-input"
+              />
+              <button
+                type="button"
+                onClick={handleFeishuGenerate}
+                disabled={fsGenerating}
+                className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center gap-1 shrink-0"
+              >
+                {fsGenerating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                AI 按表头填充
+              </button>
+            </div>
+
+            {editableFields.length === 0 ? (
+              <div className="p-4 rounded-[9px] bg-[#F6F5FA] border border-dashed border-[#CBC6DC] text-center space-y-2 text-[#4E4C63]">
+                <div>尚未同步目标飞书多维表格的表头结构</div>
+                <button
+                  type="button"
+                  onClick={onOpenFeishuModal}
+                  className="px-3 py-1.5 rounded-[7px] bg-[#5B5EA6] text-white text-[13px] font-medium"
+                >
+                  去绑定并只读同步表头
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {editableFields.map((f) => {
+                  const val = fsValues[f.field_name] || ''
+                  const setVal = (v: string) => {
+                    setFsValues((prev) => ({ ...prev, [f.field_name]: v }))
+                    setFsConfirmWrite(false)
+                  }
+                  return (
+                    <div key={f.field_name} className="space-y-1">
+                      <label className="text-[12px] font-medium text-[#4E4C63] block">{f.field_name}</label>
+                      {f.type === 3 && f.options?.length ? (
+                        <select
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-2 py-1 rounded-[7px] monet-input"
+                        >
+                          <option value="">（留空）</option>
+                          {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                        </select>
+                      ) : f.type === 5 ? (
+                        <input
+                          type="date"
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-2.5 py-1 rounded-[7px] tabular-nums monet-input"
+                        />
+                      ) : f.type === 15 ? (
+                        <input
+                          type="url"
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          placeholder="https://..."
+                          className="w-full px-2.5 py-1 rounded-[7px] monet-input"
+                        />
+                      ) : f.type === 1 && !f.is_primary ? (
+                        <textarea
+                          rows={val.length > 60 ? 3 : 2}
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full rounded-[7px] p-2 text-[13px] leading-relaxed monet-input resize-y"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => setVal(e.target.value)}
+                          className="w-full px-2.5 py-1 rounded-[7px] monet-input"
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         {/* AI Rewrite Bar */}
         <div className="flex items-center gap-1.5 flex-wrap">
           <div className="flex bg-[#ECEAF4] p-0.5 rounded-[7px]">
@@ -391,6 +599,8 @@ export const StudioPane: React.FC<Props> = ({
             </div>
           </div>
         )}
+        </>
+        )}
 
         {/* Image Strip */}
         <div className="space-y-2 pt-2 border-t border-[#E0DDEA]">
@@ -465,26 +675,70 @@ export const StudioPane: React.FC<Props> = ({
       </div>
 
       {/* Footer */}
-      <div className="px-3 py-2 border-t border-[#E0DDEA] bg-[#F6F5FA] flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={handleSaveDraft}
-          disabled={saving}
-          className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FCFBFE] border border-[#CBC6DC] text-[#4E4C63] hover:text-[#1E1D2B] flex items-center gap-1"
-        >
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-          存草稿
-        </button>
-        <button
-          type="button"
-          onClick={handlePublish}
-          disabled={publishing}
-          className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
-        >
-          {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-          {bili.logged_in ? '发布到 B站动态' : '绑定 B站后发布'}
-        </button>
-      </div>
+      {target === 'feishu' ? (
+        <div className="px-3 py-2 border-t border-[#E0DDEA] bg-[#F6F5FA] flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopyFeishuRow}
+            className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FCFBFE] border border-[#CBC6DC] text-[#4E4C63] hover:text-[#1E1D2B] flex items-center gap-1"
+            title="复制全部字段，方便手动粘贴兜底"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            复制行
+          </button>
+          {fsConfirmWrite ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setFsConfirmWrite(false)}
+                className="px-2.5 py-1.5 rounded-[7px] text-[13px] bg-[#ECEAF4] text-[#4E4C63]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleFeishuWrite}
+                disabled={fsWriting}
+                className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#3D7A68] hover:bg-[#326757] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {fsWriting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                再次点击确认写入飞书
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleFeishuWrite}
+              disabled={fsWriting}
+              className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+            >
+              {fsWriting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Table2 className="w-3.5 h-3.5" />}
+              {feishu.logged_in && feishu.table_url ? '确认写入飞书表格' : '绑定飞书后写入'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="px-3 py-2 border-t border-[#E0DDEA] bg-[#F6F5FA] flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSaveDraft}
+            disabled={saving}
+            className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium bg-[#FCFBFE] border border-[#CBC6DC] text-[#4E4C63] hover:text-[#1E1D2B] flex items-center gap-1"
+          >
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            存草稿
+          </button>
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={publishing}
+            className="flex-1 py-1.5 px-3 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+          >
+            {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            {bili.logged_in ? '发布到 B站动态' : '绑定 B站后发布'}
+          </button>
+        </div>
+      )}
     </section>
   )
 }

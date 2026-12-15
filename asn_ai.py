@@ -629,3 +629,108 @@ async def generate_story_digest(
         logger.warning(f"Story digest AI fallback: {e}")
         short_t, long_t = _build_fallback_digest(story, fetched_texts)
         return {"short_text": short_t, "long_text": long_t, "used_ai": False, "usage": {}}
+
+
+# ============================================================
+# 通用多维表格动态字段 AI 填充引擎（无硬编码 schema）
+# ============================================================
+async def generate_feishu_row(
+    story: Dict[str, Any],
+    fields: List[Dict[str, Any]],
+    custom_instruction: str = "",
+) -> Dict[str, Any]:
+    """根据目标多维表格动态拉取的任意表头 schema，将选中新闻填充为一行键值"""
+    primary_url = (story.get("sources") or [{}])[0].get("url", "")
+    pub_date = (story.get("published_at") or "").strip()[:10]
+    editable = [f for f in (fields or []) if f.get("type") in (1, 2, 3, 4, 5, 15)]
+
+    # Deterministic baseline
+    fb: Dict[str, str] = {}
+    for f in editable:
+        fname = f.get("field_name", "")
+        ftype = f.get("type")
+        opts = f.get("options") or []
+        if ftype == 15:
+            fb[fname] = primary_url
+        elif ftype == 5:
+            fb[fname] = pub_date
+        elif ftype == 3 and opts:
+            fb[fname] = opts[0]
+        elif ftype == 1 and f.get("is_primary"):
+            fb[fname] = (story.get("title_zh") or story.get("title") or "").strip()
+        else:
+            fb[fname] = ""
+
+    if not config.has_api_key() or not editable:
+        return {"values": fb, "used_ai": False}
+
+    schema_desc = []
+    for f in editable:
+        fname = f.get("field_name", "")
+        ftype = f.get("type")
+        opts = f.get("options") or []
+        if ftype == 3 and opts:
+            schema_desc.append(f'- "{fname}"（单选，必须严格从 {json.dumps(opts, ensure_ascii=False)} 中选一个）')
+        elif ftype == 5:
+            schema_desc.append(f'- "{fname}"（日期，格式 YYYY-MM-DD）')
+        elif ftype == 15:
+            schema_desc.append(f'- "{fname}"（原文 URL 链接）')
+        else:
+            schema_desc.append(f'- "{fname}"（纯文本，不要 Markdown 符号）')
+
+    sys_prompt = (
+        "你是资讯整理助手。请根据新闻素材，严格按照下方动态表头字段生成一行 JSON 对象（键名必须与字段名完全一致，不确定或无需填写的留空字符串）：\n"
+        + "\n".join(schema_desc)
+    )
+    if custom_instruction.strip():
+        sys_prompt += f"\n额外要求：{custom_instruction.strip()}"
+
+    user_msg = (
+        f"中文标题：{story.get('title_zh') or story.get('title', '')}\n"
+        f"原始标题：{story.get('title', '')}\n"
+        f"发布时间：{story.get('published_at', '')}\n"
+        f"原文链接：{primary_url}\n"
+        f"摘要/正文：{(story.get('short_text') or story.get('summary') or story.get('content_raw') or '')[:1800]}"
+    )
+
+    try:
+        raw, usage = await _call_llm(
+            [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_msg},
+            ],
+            temperature=0.25,
+            max_tokens=1600,
+            json_mode=True,
+        )
+        if usage.get("input_tokens") or usage.get("output_tokens"):
+            token_tracker.record_usage(
+                usage["input_tokens"],
+                usage["output_tokens"],
+                duration_seconds=0,
+                story_count=1,
+                operation_type="feishu_fill",
+                cache_hit_tokens=usage.get("cache_hit_tokens", 0),
+            )
+        cleaned = _strip_markdown_code_block(raw)
+        if cleaned and not cleaned.startswith("{"):
+            s_i, e_i = cleaned.find("{"), cleaned.rfind("}")
+            if s_i >= 0 and e_i > s_i:
+                cleaned = cleaned[s_i:e_i + 1]
+        parsed = json.loads(cleaned)
+        values: Dict[str, str] = {}
+        for f in editable:
+            fname = f.get("field_name", "")
+            ftype = f.get("type")
+            opts = f.get("options") or []
+            v = parsed.get(fname)
+            if ftype == 3 and opts:
+                values[fname] = v if v in opts else fb.get(fname, opts[0])
+            elif ftype == 15:
+                values[fname] = str(v or primary_url).strip()
+            else:
+                values[fname] = _clean_unicode(str(v if v is not None else fb.get(fname, ""))).strip()
+        return {"values": values, "used_ai": True}
+    except Exception as e:
+        logger.warning(f"Feishu dynamic row AI fill fallback: {e}")
+        return {"values": fb, "used_ai": False}

@@ -255,6 +255,71 @@ def save_autorouter_credentials(email: str, password: str) -> bool:
         return False
 
 
+_FEISHU_CRED_FILE = os.path.join(BASE_DIR, ".asn_feishu_cred")
+_feishu_cache: Optional[Dict[str, Any]] = None
+
+
+def get_feishu_credentials() -> Dict[str, Any]:
+    global _feishu_cache
+    if _feishu_cache is not None:
+        return dict(_feishu_cache)
+    if os.path.exists(_FEISHU_CRED_FILE):
+        try:
+            with open(_FEISHU_CRED_FILE, "rb") as f:
+                blob = f.read()
+            raw, needs_upgrade = _decrypt_secret(blob)
+            data = json.loads(raw.decode("utf-8"))
+            if isinstance(data, dict):
+                _feishu_cache = data
+                if needs_upgrade and os.name == "nt":
+                    save_feishu_credentials(data)
+                return dict(data)
+        except Exception as e:
+            logger.warning(f"Failed to read feishu cred file: {e}")
+    return {}
+
+
+def save_feishu_credentials(cred: Dict[str, Any]) -> bool:
+    global _feishu_cache
+    try:
+        merged = get_feishu_credentials()
+        for k, v in (cred or {}).items():
+            if v is not None:
+                merged[k] = v
+        encrypted = _encrypt_secret(json.dumps(merged, ensure_ascii=False).encode("utf-8"))
+        _write_hidden_file(_FEISHU_CRED_FILE, encrypted)
+        _feishu_cache = merged
+        return True
+    except Exception as e:
+        logger.error(f"Failed to save feishu cred: {e}")
+        return False
+
+
+def clear_feishu_credentials(keep_app: bool = True):
+    global _feishu_cache
+    if keep_app:
+        cur = get_feishu_credentials()
+        kept = {
+            "app_id": cur.get("app_id", ""),
+            "app_secret": cur.get("app_secret", ""),
+            "table_url": cur.get("table_url", ""),
+        }
+        save_feishu_credentials(kept)
+        # Remove auth tokens cleanly
+        for k in ("user_access_token", "refresh_token", "token_expires_at", "user_open_id", "user_name", "avatar_url"):
+            kept.pop(k, None)
+        encrypted = _encrypt_secret(json.dumps(kept, ensure_ascii=False).encode("utf-8"))
+        _write_hidden_file(_FEISHU_CRED_FILE, encrypted)
+        _feishu_cache = kept
+        return
+    _feishu_cache = None
+    if os.path.exists(_FEISHU_CRED_FILE):
+        try:
+            os.remove(_FEISHU_CRED_FILE)
+        except Exception:
+            pass
+
+
 def is_deepseek_offpeak(now: Optional[datetime] = None) -> bool:
     """
     DeepSeek 官方错峰谷价半价时段（50% OFF）：

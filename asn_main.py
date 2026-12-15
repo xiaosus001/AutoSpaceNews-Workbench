@@ -24,6 +24,7 @@ import asn_db as db
 import asn_token_tracker as token_tracker
 from asn_fetchers import asn_ll2, asn_media, asn_notam, asn_rss
 from asn_publishers.bilibili import bilibili_publisher
+from asn_publishers import feishu as feishu_publisher
 from asn_scheduler import (
     cancel_update,
     get_status,
@@ -575,6 +576,127 @@ async def api_bili_cookie(data: dict):
 async def api_bili_logout():
     bilibili_publisher.logout()
     return JSONResponse(content={"ok": True, "message": "已解绑 B站账号"})
+
+
+# ============================================================
+# 飞书多维表格工作台（个人 OAuth 授权 + 只读结构检测 + 确认写入）
+# ============================================================
+@app.get("/api/feishu/status")
+async def api_feishu_status():
+    return JSONResponse(content=feishu_publisher.get_status())
+
+
+@app.post("/api/feishu/config")
+async def api_feishu_config(data: dict):
+    patch: Dict[str, Any] = {}
+    if "app_id" in data and str(data.get("app_id") or "").strip():
+        patch["app_id"] = str(data["app_id"]).strip()
+    if "app_secret" in data and str(data.get("app_secret") or "").strip():
+        patch["app_secret"] = str(data["app_secret"]).strip()
+    if "table_url" in data:
+        patch["table_url"] = str(data.get("table_url") or "").strip()
+    config.save_feishu_credentials(patch)
+    return JSONResponse(content={"ok": True, "status": feishu_publisher.get_status()})
+
+
+@app.get("/api/feishu/oauth/url")
+async def api_feishu_oauth_url():
+    try:
+        url = feishu_publisher.build_authorize_url()
+        return JSONResponse(content={"ok": True, "url": url})
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.get("/api/feishu/oauth/callback")
+async def api_feishu_oauth_callback(code: str = Query(""), state: str = Query(""), error: str = Query("")):
+    if error or not code:
+        msg = error or "用户取消了飞书授权"
+        return HTMLResponse(
+            f"<html><body style='font-family:sans-serif;padding:32px;background:#F3F2F7;color:#1E1D2B'>"
+            f"<h3>飞书授权未完成</h3><p>{msg}</p><p><a href='/'>返回 AutoSpaceNews</a></p></body></html>",
+            status_code=400,
+        )
+    try:
+        st = await feishu_publisher.exchange_oauth_code(code, state)
+        name = st.get("user_name") or "个人账号"
+        return HTMLResponse(
+            f"<html><body style='font-family:sans-serif;padding:32px;background:#F3F2F7;color:#1E1D2B'>"
+            f"<h3>飞书个人账号已绑定：{name}</h3>"
+            f"<p>正在返回工作台...</p>"
+            f"<script>if(window.opener){{window.opener.postMessage({{type:'feishu_auth_ok'}}, '*');window.close();}}else{{location.href='/?feishu_auth=ok';}}</script>"
+            f"</body></html>"
+        )
+    except Exception as e:
+        return HTMLResponse(
+            f"<html><body style='font-family:sans-serif;padding:32px;background:#F3F2F7;color:#B84E65'>"
+            f"<h3>飞书授权失败</h3><p>{e}</p><p><a href='/'>返回工作台</a></p></body></html>",
+            status_code=400,
+        )
+
+
+@app.post("/api/feishu/logout")
+async def api_feishu_logout():
+    config.clear_feishu_credentials(keep_app=True)
+    return JSONResponse(content={"ok": True, "status": feishu_publisher.get_status()})
+
+
+@app.post("/api/feishu/inspect")
+async def api_feishu_inspect(data: Optional[dict] = None):
+    cred = config.get_feishu_credentials()
+    table_url = ((data or {}).get("table_url") or cred.get("table_url") or "").strip()
+    if not table_url:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "请先填写飞书多维表格链接"})
+    try:
+        res = await feishu_publisher.inspect_table(table_url)
+        return JSONResponse(content=res)
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.post("/api/feishu/generate")
+async def api_feishu_generate(data: dict):
+    import asn_ai
+    story_id = (data.get("story_id") or "").strip()
+    story = db.get_story_by_id(story_id) if story_id else None
+    if not story:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "请先选择一条新闻素材"})
+    cred = config.get_feishu_credentials()
+    fields = data.get("fields") or cred.get("fields") or []
+    if not fields:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "请先在「绑定飞书」中点击「只读检测表头」同步表头结构"})
+    res = await asn_ai.generate_feishu_row(
+        story=story,
+        fields=fields,
+        custom_instruction=data.get("custom_instruction", ""),
+    )
+    return JSONResponse(content={"ok": True, **res})
+
+
+@app.post("/api/feishu/write")
+async def api_feishu_write(data: dict):
+    try:
+        res = await feishu_publisher.write_bitable_record(data)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        values = data.get("values") or {}
+        first_val = next((str(v).strip() for v in values.values() if str(v).strip()), "多维表格记录")
+        images = data.get("images") or []
+        story_ids = data.get("story_ids") or []
+        db.save_draft({
+            "platform": "feishu_bitable",
+            "title": f"[飞书] {first_val[:36]}",
+            "content": "\n".join(f"{k}：{v}" for k, v in values.items() if str(v).strip()),
+            "images": images,
+            "story_ids": story_ids,
+            "status": "published",
+            "dynamic_id": res.get("record_id", ""),
+            "publish_url": res.get("table_url", ""),
+            "error_msg": "",
+            "published_at": now,
+        })
+        return JSONResponse(content=res)
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
 
 
 @app.post("/api/bilibili/publish")

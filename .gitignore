@@ -14,6 +14,8 @@ dist/
 # 运行期私有数据（含 API 与 B站密钥，绝不能提交）
 .asn_key
 .asn_bili_cred
+.asn_autorouter_cred
+.asn_feishu_cred
 asn.log
 data/
 

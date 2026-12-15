@@ -174,6 +174,25 @@ export interface BiliAccount {
   level?: number
 }
 
+export interface FeishuField {
+  field_name: string
+  type: number
+  is_primary?: boolean
+  options?: string[]
+}
+
+export interface FeishuStatus {
+  has_app: boolean
+  app_id: string
+  table_url: string
+  logged_in: boolean
+  user_name: string
+  user_open_id: string
+  avatar_url: string
+  redirect_uri: string
+  fields: FeishuField[]
+}
+
 export interface UpdateStatus {
   is_running: boolean
   stage: string

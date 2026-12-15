@@ -14,10 +14,11 @@ import {
   Rocket,
   Settings,
   Square,
+  Table2,
   UserCheck,
   UserPlus,
 } from 'lucide-react'
-import type { ActiveTab, BiliAccount, LayoutPreset, UpdateStatus } from '../types'
+import type { ActiveTab, BiliAccount, FeishuStatus, LayoutPreset, UpdateStatus } from '../types'
 
 interface Props {
   activeTab: ActiveTab
@@ -26,9 +27,11 @@ interface Props {
   onLayoutChange: (preset: LayoutPreset) => void
   status: UpdateStatus | null
   bili: BiliAccount
+  feishu: FeishuStatus
   onRefresh: () => void
   onCancel: () => void
   onOpenBiliModal: () => void
+  onOpenFeishuModal: () => void
   onOpenSettings: () => void
   onOpenCosts: () => void
   draftCount: number
@@ -49,9 +52,11 @@ export const TopBar: React.FC<Props> = ({
   onLayoutChange,
   status,
   bili,
+  feishu,
   onRefresh,
   onCancel,
   onOpenBiliModal,
+  onOpenFeishuModal,
   onOpenSettings,
   onOpenCosts,
   draftCount,
@@ -184,6 +189,21 @@ export const TopBar: React.FC<Props> = ({
             <span className="hidden sm:inline">同步</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenFeishuModal}
+          aria-label="绑定飞书"
+          title={feishu.logged_in ? `飞书已绑定：${feishu.user_name}` : '绑定个人飞书多维表格'}
+          className={`px-2 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium border flex items-center gap-1 crisp-transition whitespace-nowrap ${
+            feishu.logged_in
+              ? 'bg-[#E8F3EE] border-[#C4DDD2] text-[#3D7A68]'
+              : 'bg-[#F6F5FA] border-[#E0DDEA] text-[#4E4C63] hover:text-[#1E1D2B]'
+          }`}
+        >
+          <Table2 className="w-3.5 h-3.5" />
+          <span className="hidden lg:inline max-w-[68px] truncate">{feishu.logged_in ? (feishu.user_name || '飞书已连') : '飞书'}</span>
+        </button>
 
         <button
           type="button"

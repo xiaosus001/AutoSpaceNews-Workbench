@@ -4,6 +4,8 @@ import type {
   Channel,
   DraftItem,
   FacetsData,
+  FeishuField,
+  FeishuStatus,
   FilterState,
   LaunchItem,
   LaunchSite,
@@ -182,4 +184,44 @@ export const api = {
   saveSettings: (s: { theme?: string; interval?: number }) =>
     req<{ ok: boolean }>('/api/settings', { method: 'POST', body: JSON.stringify(s) }),
   getCosts: () => req<any>('/api/costs'),
+
+  getFeishuStatus: () => req<FeishuStatus>('/api/feishu/status'),
+  saveFeishuConfig: (payload: { app_id?: string; app_secret?: string; table_url?: string }) =>
+    req<{ ok: boolean; status: FeishuStatus }>('/api/feishu/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getFeishuOAuthUrl: () => req<{ ok: boolean; url: string }>('/api/feishu/oauth/url'),
+  logoutFeishu: () => req<{ ok: boolean; status: FeishuStatus }>('/api/feishu/logout', { method: 'POST' }),
+  inspectFeishuTable: (table_url?: string) =>
+    req<{
+      ok: boolean
+      title: string
+      app_token: string
+      table_id: string
+      fields: FeishuField[]
+    }>('/api/feishu/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ table_url }),
+    }),
+  generateFeishuRow: (payload: {
+    story_id: string
+    fields?: FeishuField[]
+    custom_instruction?: string
+  }) =>
+    req<{ ok: boolean; values: Record<string, string>; used_ai: boolean }>('/api/feishu/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  writeFeishuRow: (payload: {
+    values: Record<string, string>
+    images: string[]
+    story_ids: string[]
+    table_url?: string
+    include_author?: boolean
+  }) =>
+    req<{ ok: boolean; record_id: string; uploaded_images: number; table_url: string }>('/api/feishu/write', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 }
