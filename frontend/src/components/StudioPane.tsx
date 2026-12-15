@@ -52,6 +52,51 @@ const STYLES = [
 
 const QUICK_TAGS = ['#航天#', '#商业航天#', '#火箭发射#', '#SpaceX#', '#中国航天#', '#航警#']
 
+const TIER1_OFFICIAL_DOMAINS = [
+  'nasa.gov', 'esa.int', 'jaxa.jp', 'isro.gov.in', 'cnsa.gov.cn', 'cmse.gov.cn',
+  'spacechina.com', 'spacex.com', 'blueorigin.com', 'rocketlabusa.com', 'ulalaunch.com',
+  'arianespace.com', 'boeing.com', 'lockheedmartin.com', 'northropgrumman.com',
+  'spaceforce.mil', 'faa.gov', 'noaa.gov', 'xinhuanet.com', 'news.cn', 'cctv.com',
+  'people.com.cn', 'gov.cn', 'cas.cn',
+]
+const TIER2_AUTHORITATIVE_DOMAINS = [
+  'spacenews.com', 'spaceflightnow.com', 'nasaspaceflight.com', 'arstechnica.com',
+  'space.com', 'planetary.org', 'europeanspaceflight.com', 'payloadspace.com',
+  'reuters.com', 'apnews.com', 'bbc.com', 'bbc.co.uk', 'nytimes.com',
+  'theguardian.com', 'wsj.com', 'bloomberg.com', 'nature.com', 'science.org',
+  'phys.org', 'scmp.com', 'stdaily.com', 'chinanews.com.cn', 'thepaper.cn',
+]
+const AGGREGATOR_DOMAINS = [
+  'news.google.com', 'google.com', 'bing.com', 'msn.com', 'yahoo.com', 'apple.news',
+  'flipboard.com', 'feedproxy.google.com', 'rsshub', 'toutiao.com', 'sohu.com',
+  '163.com', 'sina.com.cn', 'eastmoney.com', 'stockstar.com', 'baidu.com', 'qq.com',
+]
+
+function scoreSourceUrl(url: string): { score: number; label: string; isAggregator: boolean } {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    if (TIER1_OFFICIAL_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) {
+      return { score: 100, label: '官方一手', isAggregator: false }
+    }
+    if (TIER2_AUTHORITATIVE_DOMAINS.some((d) => host === d || host.endsWith('.' + d))) {
+      return { score: 80, label: '权威媒体', isAggregator: false }
+    }
+    if (AGGREGATOR_DOMAINS.some((d) => host.includes(d))) {
+      return { score: 10, label: '聚合源', isAggregator: true }
+    }
+    return { score: 50, label: '独立媒体', isAggregator: false }
+  } catch {
+    return { score: 0, label: '', isAggregator: false }
+  }
+}
+
+function rankStorySources(sources: Story['sources']) {
+  return [...(sources || [])]
+    .filter((s) => s.url && /^https?:\/\//i.test(s.url))
+    .map((s) => ({ ...s, ...scoreSourceUrl(s.url) }))
+    .sort((a, b) => b.score - a.score)
+}
+
 export const StudioPane: React.FC<Props> = ({
   stories,
   notamContext,
@@ -99,7 +144,8 @@ export const StudioPane: React.FC<Props> = ({
     setFsConfirmWrite(false)
     if (!primary || editableFields.length === 0) return
 
-    const primaryUrl = primary.sources?.[0]?.url || ''
+    const rankedSources = rankStorySources(primary.sources)
+    const primaryUrl = rankedSources[0]?.url || ''
     const pubDate = (primary.published_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10)
     const orgs = (primary.tags?.organizations || []).slice(0, 3).join('、')
     const isCn = (primary.tags?.countries || []).includes('中国')
@@ -551,13 +597,44 @@ export const StudioPane: React.FC<Props> = ({
                           className="w-full px-2.5 py-1 rounded-[7px] tabular-nums monet-input"
                         />
                       ) : f.type === 15 ? (
-                        <input
-                          type="url"
-                          value={val}
-                          onChange={(e) => setVal(e.target.value)}
-                          placeholder="https://..."
-                          className="w-full px-2.5 py-1 rounded-[7px] monet-input"
-                        />
+                        <div className="space-y-1">
+                          <input
+                            type="url"
+                            value={val}
+                            onChange={(e) => setVal(e.target.value)}
+                            placeholder="https://..."
+                            className="w-full px-2.5 py-1 rounded-[7px] monet-input"
+                          />
+                          {val && scoreSourceUrl(val).isAggregator && (
+                            <div className="text-[11px] text-[#B5723D]">
+                              当前为聚合转发链接，建议下方切换或手动替换为官方/权威媒体一手原文链接
+                            </div>
+                          )}
+                          {stories[0] && rankStorySources(stories[0].sources).length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {rankStorySources(stories[0].sources).slice(0, 5).map((src, i) => {
+                                const picked = val === src.url
+                                return (
+                                  <button
+                                    key={src.url + i}
+                                    type="button"
+                                    onClick={() => setVal(src.url)}
+                                    className={`px-1.5 py-0.5 rounded text-[11px] border crisp-transition ${
+                                      picked
+                                        ? 'bg-[#EEEFFA] border-[#5B5EA6] text-[#5B5EA6] font-medium'
+                                        : src.isAggregator
+                                        ? 'bg-[#F9F0E6] border-[#E7D4C0] text-[#B5723D]'
+                                        : 'bg-[#F6F5FA] border-[#E0DDEA] text-[#4E4C63] hover:border-[#5B5EA6]'
+                                    }`}
+                                    title={src.url}
+                                  >
+                                    {src.source} · {src.label}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
                       ) : f.type === 1 && !f.is_primary ? (
                         <textarea
                           rows={val.length > 60 ? 3 : 2}

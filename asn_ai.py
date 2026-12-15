@@ -634,13 +634,56 @@ async def generate_story_digest(
 # ============================================================
 # 通用多维表格动态字段 AI 填充引擎（无硬编码 schema）
 # ============================================================
+_TIER1_OFFICIAL_DOMAINS = (
+    "nasa.gov", "esa.int", "jaxa.jp", "isro.gov.in", "cnsa.gov.cn", "cmse.gov.cn",
+    "spacechina.com", "spacex.com", "blueorigin.com", "rocketlabusa.com", "ulalaunch.com",
+    "arianespace.com", "boeing.com", "lockheedmartin.com", "northropgrumman.com",
+    "spaceforce.mil", "faa.gov", "noaa.gov", "xinhuanet.com", "news.cn", "cctv.com",
+    "people.com.cn", "gov.cn", "cas.cn",
+)
+_TIER2_AUTHORITATIVE_DOMAINS = (
+    "spacenews.com", "spaceflightnow.com", "nasaspaceflight.com", "arstechnica.com",
+    "space.com", "planetary.org", "europeanspaceflight.com", "payloadspace.com",
+    "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "nytimes.com",
+    "theguardian.com", "wsj.com", "bloomberg.com", "nature.com", "science.org",
+    "phys.org", "scmp.com", "stdaily.com", "chinanews.com.cn", "thepaper.cn",
+)
+_AGGREGATOR_DOMAINS = (
+    "news.google.com", "google.com", "bing.com", "msn.com", "yahoo.com", "apple.news",
+    "flipboard.com", "feedproxy.google.com", "rsshub", "toutiao.com", "sohu.com",
+    "163.com", "sina.com.cn", "eastmoney.com", "stockstar.com", "baidu.com", "qq.com",
+)
+
+
+def _score_source_url(url: str) -> int:
+    from urllib.parse import urlparse
+    host = (urlparse(url or "").hostname or "").lower()
+    if not host:
+        return 0
+    if any(host == d or host.endswith("." + d) for d in _TIER1_OFFICIAL_DOMAINS):
+        return 100
+    if any(host == d or host.endswith("." + d) for d in _TIER2_AUTHORITATIVE_DOMAINS):
+        return 80
+    if any(d in host for d in _AGGREGATOR_DOMAINS):
+        return 10
+    return 50
+
+
+def pick_best_source_url(sources: List[Dict[str, Any]]) -> str:
+    valid = [s for s in (sources or []) if (s.get("url") or "").startswith(("http://", "https://"))]
+    if not valid:
+        return ""
+    valid.sort(key=lambda s: _score_source_url(s.get("url", "")), reverse=True)
+    return valid[0].get("url", "")
+
+
 async def generate_feishu_row(
     story: Dict[str, Any],
     fields: List[Dict[str, Any]],
     custom_instruction: str = "",
 ) -> Dict[str, Any]:
     """根据目标多维表格动态拉取的任意表头 schema，将选中新闻填充为一行键值"""
-    primary_url = (story.get("sources") or [{}])[0].get("url", "")
+    primary_url = pick_best_source_url(story.get("sources") or [])
     pub_date = (story.get("published_at") or "").strip()[:10]
     editable = [f for f in (fields or []) if f.get("type") in (1, 2, 3, 4, 5, 15)]
 
