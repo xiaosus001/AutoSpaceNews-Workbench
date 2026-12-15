@@ -228,7 +228,8 @@ async def api_story_digest(story_id: str, data: Optional[dict] = None):
 
     import asn_ai
     res = await asn_ai.generate_story_digest(story, fetched_texts)
-    db.update_story_digest(story_id, res["short_text"], res["long_text"])
+    if res["used_ai"] or not config.has_api_key():
+        db.update_story_digest(story_id, res["short_text"], res["long_text"])
     updated = db.get_story_by_id(story_id) or story
     return JSONResponse(content={
         "ok": True,

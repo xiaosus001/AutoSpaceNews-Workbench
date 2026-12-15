@@ -599,7 +599,7 @@ async def generate_story_digest(
                 {"role": "user", "content": user_msg},
             ],
             temperature=0.3,
-            max_tokens=2400,
+            max_tokens=4096,
             json_mode=True,
         )
         if usage.get("input_tokens") or usage.get("output_tokens"):
@@ -611,7 +611,13 @@ async def generate_story_digest(
                 operation_type="story_digest",
                 cache_hit_tokens=usage.get("cache_hit_tokens", 0),
             )
-        parsed = json.loads(_strip_markdown_code_block(raw))
+        cleaned_raw = _strip_markdown_code_block(raw)
+        if cleaned_raw and not cleaned_raw.startswith("{"):
+            s_idx = cleaned_raw.find("{")
+            e_idx = cleaned_raw.rfind("}")
+            if s_idx >= 0 and e_idx > s_idx:
+                cleaned_raw = cleaned_raw[s_idx:e_idx + 1]
+        parsed = json.loads(cleaned_raw)
         short_t = _clean_unicode(parsed.get("short_text", "")).strip()
         long_t = _clean_unicode(parsed.get("long_text", "")).strip()
         if not short_t or not long_t:
