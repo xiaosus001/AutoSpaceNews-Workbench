@@ -521,3 +521,105 @@ async def generate_social_post(
         "content": _clean_unicode(text).strip(),
         "usage": usage,
     }
+
+
+# ============================================================
+# 站内文章多源汇总引擎（约 400 字缩略短文 + 完整汇总长文）
+# ============================================================
+_DIGEST_SYSTEM_PROMPT = """你是专业中文航天情报编辑。请根据提供的多源新闻素材与原文抓取内容，一次性输出两份高质量中文汇总文本（必须返回严格 JSON，键名为 short_text 和 long_text）：
+1. short_text（约 400 字缩略短文本，控制在 350~450 个汉字）：
+   - 开头一句话点明核心事件与时间/主体
+   - 紧接 2~3 个自然段，浓缩关键技术参数、发射/任务细节与行业意义
+   - 保留专有名词（如 SpaceX、Starship、NASA、长征十号等），不要使用 Markdown 符号（不要 **、##、- 列表符）
+2. long_text（完整多源汇总长文本，控制在 800~1600 个汉字，信息不足时按已有素材详尽展开不编造）：
+   - 融合所有来源的事实、数据、时间线、背景上下文与各方表态，消除重复信息
+   - 用清晰的小标题行（如「事件概述」「核心进展与技术细节」「背景与影响」，不要用 # 或 * 符号）分段排版，便于直接阅读
+   - 严禁编造原文未提及的数字或细节。"""
+
+
+def _build_fallback_digest(story: Dict[str, Any], fetched_texts: List[Dict[str, str]]) -> Tuple[str, str]:
+    title = story.get("title_zh") or story.get("title") or ""
+    summary = (story.get("summary") or "").strip()
+    raw = (story.get("content_raw") or "").strip()
+
+    long_parts: List[str] = []
+    if title:
+        long_parts.append(f"【{title}】")
+    if summary:
+        long_parts.append(f"核心摘要：\n{summary}")
+    if raw and raw not in summary:
+        long_parts.append(f"抓取正文摘录：\n{raw}")
+    for ft in fetched_texts:
+        body = (ft.get("text") or "").strip()
+        if body:
+            long_parts.append(f"来源原文（{ft.get('source', '原文')}）：\n{body}")
+    long_text = "\n\n".join(long_parts).strip() or summary or raw or title
+
+    short_base = summary or raw or (fetched_texts[0]["text"] if fetched_texts else title)
+    if len(short_base) > 420:
+        short_text = short_base[:415].rstrip("，,、 ") + "……"
+    else:
+        short_text = short_base
+    return short_text.strip(), long_text.strip()
+
+
+async def generate_story_digest(
+    story: Dict[str, Any],
+    fetched_texts: List[Dict[str, str]],
+) -> Dict[str, Any]:
+    """生成单篇新闻的 400 字缩略短文本 + 完整汇总长文本"""
+    if not config.has_api_key():
+        short_t, long_t = _build_fallback_digest(story, fetched_texts)
+        return {"short_text": short_t, "long_text": long_t, "used_ai": False, "usage": {}}
+
+    src_lines = []
+    for i, s in enumerate((story.get("sources") or [])[:5], 1):
+        src_lines.append(f"{i}. {s.get('source', '')} ({s.get('published_at', '')}): {s.get('title', '')}")
+
+    parts = [
+        f"中文标题：{story.get('title_zh') or story.get('title', '')}",
+        f"原始标题：{story.get('title', '')}",
+        f"发布时间：{story.get('published_at', '')}",
+        f"已有摘要：{story.get('summary', '')}",
+    ]
+    if story.get("content_raw"):
+        parts.append(f"RSS 原始摘录：{story.get('content_raw', '')[:1200]}")
+    if src_lines:
+        parts.append("多源报道列表：\n" + "\n".join(src_lines))
+    for ft in fetched_texts[:3]:
+        txt = (ft.get("text") or "").strip()
+        if txt:
+            parts.append(f"【原文抓取 - {ft.get('source', '来源')}】\n{txt[:2600]}")
+
+    user_msg = "\n\n".join(parts)
+    try:
+        raw, usage = await _call_llm(
+            [
+                {"role": "system", "content": _DIGEST_SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+            temperature=0.3,
+            max_tokens=2400,
+            json_mode=True,
+        )
+        if usage.get("input_tokens") or usage.get("output_tokens"):
+            token_tracker.record_usage(
+                usage["input_tokens"],
+                usage["output_tokens"],
+                duration_seconds=0,
+                story_count=1,
+                operation_type="story_digest",
+                cache_hit_tokens=usage.get("cache_hit_tokens", 0),
+            )
+        parsed = json.loads(_strip_markdown_code_block(raw))
+        short_t = _clean_unicode(parsed.get("short_text", "")).strip()
+        long_t = _clean_unicode(parsed.get("long_text", "")).strip()
+        if not short_t or not long_t:
+            fb_s, fb_l = _build_fallback_digest(story, fetched_texts)
+            short_t = short_t or fb_s
+            long_t = long_t or fb_l
+        return {"short_text": short_t, "long_text": long_t, "used_ai": True, "usage": usage}
+    except Exception as e:
+        logger.warning(f"Story digest AI fallback: {e}")
+        short_t, long_t = _build_fallback_digest(story, fetched_texts)
+        return {"short_text": short_t, "long_text": long_t, "used_ai": False, "usage": {}}

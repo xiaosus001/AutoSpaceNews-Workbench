@@ -198,6 +198,49 @@ async def api_extract_story_images(story_id: str):
     return JSONResponse(content={"ok": True, "images": found[:12]})
 
 
+@app.post("/api/stories/{story_id}/digest")
+async def api_story_digest(story_id: str, data: Optional[dict] = None):
+    story = db.get_story_by_id(story_id)
+    if not story:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "未找到该新闻"})
+
+    force = bool((data or {}).get("force", False))
+    if not force and story.get("short_text") and story.get("long_text"):
+        return JSONResponse(content={
+            "ok": True,
+            "cached": True,
+            "used_ai": True,
+            "short_text": story["short_text"],
+            "long_text": story["long_text"],
+            "story": story,
+        })
+
+    # Concurrently fetch full text from up to 3 source URLs
+    srcs = [s for s in (story.get("sources") or []) if s.get("url")][:3]
+    texts = await asyncio.gather(
+        *[asn_media.extract_page_text(s["url"], max_chars=4500) for s in srcs],
+        return_exceptions=True,
+    )
+    fetched_texts = []
+    for s, t in zip(srcs, texts):
+        if isinstance(t, str) and t.strip():
+            fetched_texts.append({"source": s.get("source", "原文"), "url": s.get("url", ""), "text": t})
+
+    import asn_ai
+    res = await asn_ai.generate_story_digest(story, fetched_texts)
+    db.update_story_digest(story_id, res["short_text"], res["long_text"])
+    updated = db.get_story_by_id(story_id) or story
+    return JSONResponse(content={
+        "ok": True,
+        "cached": False,
+        "used_ai": res["used_ai"],
+        "fetched_sources": len(fetched_texts),
+        "short_text": res["short_text"],
+        "long_text": res["long_text"],
+        "story": updated,
+    })
+
+
 # ============================================================
 # 抓取调度与去重
 # ============================================================

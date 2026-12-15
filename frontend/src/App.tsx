@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  BookOpen,
   Bookmark,
   CheckCircle2,
   CheckSquare,
@@ -20,6 +21,7 @@ import { BiliAuthModal, CostsModal, SettingsModal } from './components/Modals'
 import { NotamMapView } from './components/NotamMapView'
 import { RadarMiniPane } from './components/RadarMiniPane'
 import { SourcesView } from './components/SourcesView'
+import { StoryReaderModal } from './components/StoryReaderModal'
 import { StudioPane } from './components/StudioPane'
 import { TopBar } from './components/TopBar'
 import type {
@@ -109,6 +111,7 @@ export default function App() {
   const [biliModalOpen, setBiliModalOpen] = useState(false)
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
   const [costsModalOpen, setCostsModalOpen] = useState(false)
+  const [readerStory, setReaderStory] = useState<Story | null>(null)
   const [toast, setToast] = useState<{ msg: string; type: 'info' | 'success' | 'error' } | null>(null)
 
   const showToast = useCallback((msg: string, type: 'info' | 'success' | 'error' = 'info') => {
@@ -304,21 +307,23 @@ export default function App() {
     }
   }
 
-  const loadSingleStoryToStudio = useCallback((story: Story) => {
+  const loadSingleStoryToStudio = useCallback((story: Story, customBody?: string) => {
     setStudioDraftId('')
     setStudioStories([story])
     const imgs = story.images?.length ? story.images : story.cover_image ? [story.cover_image] : []
     setStudioCandidates(imgs)
     setStudioImages(imgs.slice(0, 4))
+    const body = customBody || story.short_text || story.summary || ''
     setStudioContent(
-      `【${story.title_zh || story.title}】\n\n${story.summary || ''}\n\n来源：${(story.sources || [])
+      `【${story.title_zh || story.title}】\n\n${body}\n\n来源：${(story.sources || [])
         .map((s) => s.source)
         .slice(0, 3)
         .join(' / ')}\n#航天# #商业航天#`
     )
     setActiveTab('workbench')
     if (layoutPreset === 'focus') setLayoutPreset('terminal')
-  }, [layoutPreset])
+    if (isCompact) setMobilePane('studio')
+  }, [layoutPreset, isCompact])
 
   const handleBookmark = useCallback(async (storyId: string) => {
     const r = await api.toggleBookmark(storyId)
@@ -625,7 +630,11 @@ export default function App() {
                         </button>
 
                         {s.cover_image && !brokenImgs[s.cover_image] ? (
-                          <div className="relative w-24 sm:w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#ECEAF4] shrink-0">
+                          <div
+                            onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
+                            title="点击打开汇总全文与 400 字短文"
+                            className="relative w-24 sm:w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#ECEAF4] shrink-0 cursor-pointer"
+                          >
                             <img
                               src={mediaUrl(s.cover_image)}
                               alt=""
@@ -677,6 +686,15 @@ export default function App() {
                             </button>
                             <button
                               type="button"
+                              onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
+                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#F6F5FA] border border-[#E0DDEA] text-[#4E4C63] hover:border-[#5B5EA6] hover:text-[#5B5EA6] flex items-center gap-1 crisp-transition"
+                              title="查看汇总长文本与 400 字短文本"
+                            >
+                              <BookOpen className="w-3 h-3" />
+                              汇总
+                            </button>
+                            <button
+                              type="button"
                               onClick={(e) => { e.stopPropagation(); loadSingleStoryToStudio(s) }}
                               className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#EEEFFA] text-[#5B5EA6] hover:bg-[#5B5EA6] hover:text-white flex items-center gap-1 crisp-transition"
                               title="载入创作台 (E)"
@@ -687,7 +705,11 @@ export default function App() {
                           </div>
                         </div>
 
-                        <p className="text-[13px] leading-relaxed text-[#4E4C63] line-clamp-2 max-w-[65ch]">
+                        <p
+                          onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
+                          title="点击阅读汇总长文本与约 400 字缩略短文本"
+                          className="text-[13px] leading-relaxed text-[#4E4C63] hover:text-[#1E1D2B] line-clamp-2 max-w-[65ch] cursor-pointer"
+                        >
                           {s.summary}
                         </p>
 
@@ -835,6 +857,16 @@ export default function App() {
       <BiliAuthModal open={biliModalOpen} account={bili} onClose={() => setBiliModalOpen(false)} onUpdated={setBili} onToast={showToast} />
       <SettingsModal open={settingsModalOpen} onClose={() => setSettingsModalOpen(false)} onSaved={() => { loadCoreMeta(); loadNotams() }} onToast={showToast} />
       <CostsModal open={costsModalOpen} onClose={() => setCostsModalOpen(false)} />
+      <StoryReaderModal
+        story={readerStory}
+        onClose={() => setReaderStory(null)}
+        onStoryUpdated={(updated) => {
+          setStories((prev) => prev.map((x) => (x.story_id === updated.story_id ? updated : x)))
+          setReaderStory((cur) => (cur && cur.story_id === updated.story_id ? updated : cur))
+        }}
+        onSendToStudio={(st, text) => loadSingleStoryToStudio(st, text)}
+        onToast={showToast}
+      />
 
       {toast && (
         <div

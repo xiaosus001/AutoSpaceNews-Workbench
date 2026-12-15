@@ -198,7 +198,9 @@ def init_db():
                 created_at TEXT DEFAULT '',
                 is_bookmarked INTEGER DEFAULT 0,
                 is_published INTEGER DEFAULT 0,
-                published_records_json TEXT DEFAULT '[]'
+                published_records_json TEXT DEFAULT '[]',
+                short_text TEXT DEFAULT '',
+                long_text TEXT DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_stories_pub ON stories(published_at DESC);
             CREATE INDEX IF NOT EXISTS idx_stories_channel ON stories(channel_id);
@@ -353,6 +355,13 @@ def init_db():
             except Exception as e:
                 logger.error(f"Failed to migrate legacy news.json: {e}")
 
+        # Ensure short_text / long_text columns exist on existing databases
+        existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(stories)").fetchall()}
+        if "short_text" not in existing_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN short_text TEXT DEFAULT ''")
+        if "long_text" not in existing_cols:
+            conn.execute("ALTER TABLE stories ADD COLUMN long_text TEXT DEFAULT ''")
+
         # Hygiene sweep: decode stray HTML entities (&nbsp; etc.) & normalize agency tags
         rows = conn.execute("SELECT story_id, title, title_zh, summary, tags_json FROM stories").fetchall()
         cleaned_cnt = 0
@@ -399,6 +408,8 @@ def _row_to_story(row: sqlite3.Row) -> Dict[str, Any]:
         "is_bookmarked": bool(row["is_bookmarked"]),
         "is_published": bool(row["is_published"]),
         "published_records": _loads(row["published_records_json"], []),
+        "short_text": row["short_text"] or "",
+        "long_text": row["long_text"] or "",
     }
 
 
@@ -515,6 +526,14 @@ def update_story_images(story_id: str, images: List[str]):
         conn.execute(
             "UPDATE stories SET cover_image = ?, images_json = ? WHERE story_id = ?",
             (cover, json.dumps(clean, ensure_ascii=False), story_id),
+        )
+
+
+def update_story_digest(story_id: str, short_text: str, long_text: str):
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE stories SET short_text = ?, long_text = ? WHERE story_id = ?",
+            ((short_text or "").strip(), (long_text or "").strip(), story_id),
         )
 
 

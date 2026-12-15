@@ -204,6 +204,60 @@ async def enrich_articles_images(articles: List[Dict], max_fetch: int = 20, conc
     return articles
 
 
+async def extract_page_text(url: str, max_chars: int = 5000) -> str:
+    """抓取原文网页主体纯文本（带 SSRF 校验），用于站内文章多源汇总阅读"""
+    if not url or not url.startswith(("http://", "https://")):
+        return ""
+    try:
+        safe_url = validate_public_url(url)
+    except ValueError:
+        return ""
+
+    try:
+        import html as _html
+        async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=12.0)) as client:
+            resp = await client.get(
+                safe_url,
+                headers={"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"},
+            )
+            if resp.status_code != 200 or "html" not in (resp.headers.get("content-type", "") or "").lower():
+                return ""
+            raw = resp.text[:350_000]
+
+        # Strip non-content blocks
+        cleaned = re.sub(r"<!--.*?-->", " ", raw, flags=re.DOTALL)
+        cleaned = re.sub(
+            r"<(script|style|noscript|nav|header|footer|aside|svg|form|iframe)[^>]*>.*?</\1>",
+            " ",
+            cleaned,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
+        # Prefer <article> or <main> container if substantial
+        scope = cleaned
+        for tag in ("article", "main"):
+            m = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", cleaned, flags=re.IGNORECASE | re.DOTALL)
+            if m and len(m.group(1)) > 400:
+                scope = m.group(1)
+                break
+
+        paras: List[str] = []
+        for pm in re.finditer(r"<(?:p|h2|h3|li)\b[^>]*>(.*?)</(?:p|h2|h3|li)>", scope, flags=re.IGNORECASE | re.DOTALL):
+            txt = re.sub(r"<[^>]+>", " ", pm.group(1))
+            txt = _html.unescape(_html.unescape(txt)).replace("\xa0", " ")
+            txt = re.sub(r"\s+", " ", txt).strip()
+            if len(txt) >= 24 and txt not in paras:
+                paras.append(txt)
+            if sum(len(x) for x in paras) >= max_chars:
+                break
+
+        result = "\n\n".join(paras)
+        return result[:max_chars].strip()
+    except Exception as e:
+        logger.debug(f"Page text extract skipped for {url}: {e}")
+        return ""
+
+
 def _ext_from_content_type(ctype: str, url: str = "") -> str:
     low = (ctype or "").lower()
     if "png" in low:

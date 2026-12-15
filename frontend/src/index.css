@@ -138,6 +138,10 @@ dialog.monet-dialog {
   width: 100%;
 }
 
+dialog.monet-dialog.monet-dialog-wide {
+  max-width: min(94vw, 820px);
+}
+
 dialog.monet-dialog:modal {
   overscroll-behavior: contain;
 }

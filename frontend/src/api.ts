@@ -78,6 +78,20 @@ export const api = {
       method: 'POST',
     }),
 
+  getStoryDigest: (storyId: string, force = false) =>
+    req<{
+      ok: boolean
+      cached: boolean
+      used_ai: boolean
+      fetched_sources?: number
+      short_text: string
+      long_text: string
+      story: Story
+    }>(`/api/stories/${encodeURIComponent(storyId)}/digest`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+
   getChannels: () => req<{ channels: Channel[] }>('/api/channels'),
   saveChannel: (ch: Partial<Channel>) =>
     req<{ ok: boolean; channel: Channel }>('/api/channels', { method: 'POST', body: JSON.stringify(ch) }),

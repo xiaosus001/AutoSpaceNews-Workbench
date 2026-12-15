@@ -36,6 +36,8 @@ export interface Story {
   is_bookmarked: boolean
   is_published: boolean
   published_records: PublishRecord[]
+  short_text?: string
+  long_text?: string
 }
 
 export interface FacetItem {
