@@ -288,13 +288,13 @@ async def process_articles(
                 "你是航天快讯极速译员。将英文航天新闻批量译为简洁中文标题（保留SpaceX/Starship/Starlink/NASA/ESA等专名）"
                 "和80~110字中文概略。只返回严格JSON：{\"r\":[[编号,\"中文标题\",\"中文概略\"]]}"
             )
-            batch_sz = 25
+            batch_sz = 12
             for b_start in range(0, len(en_indices), batch_sz):
                 sub_idxs = en_indices[b_start : b_start + batch_sz]
                 lines = []
                 for j, oi in enumerate(sub_idxs):
                     it = out[oi]
-                    snippet = (it.get("content") or it.get("summary") or "")[:240].replace("\n", " ")
+                    snippet = (it.get("content") or it.get("summary") or "")[:220].replace("\n", " ")
                     lines.append(f"[{j}] {it.get('title', '')[:120]} || {snippet}")
                 try:
                     raw_tr, u_tr = await _call_llm(
@@ -303,7 +303,7 @@ async def process_articles(
                             {"role": "user", "content": "\n".join(lines)},
                         ],
                         temperature=0.2,
-                        max_tokens=3000,
+                        max_tokens=3600,
                         json_mode=True,
                     )
                     total_in += u_tr["input_tokens"]
