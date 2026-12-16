@@ -152,7 +152,7 @@ export const TopBar: React.FC<Props> = ({
           onClick={onOpenSettings}
           title={
             (status?.ai_budget_mode || 'low_limit') === 'low_limit'
-              ? `低限度消耗模式：后台抓取 0 Token，仅手动触发 AI（今日已用 ¥${(status?.today_cost_cny ?? 0).toFixed(4)}）。点击前往设置切换`
+              ? `低限度消耗模式：中文源 0 Token，外媒仅极速翻译标题与简略概要，重度改写/400字/PPT 手动触发（今日已用 ¥${(status?.today_cost_cny ?? 0).toFixed(4)}）。点击前往设置切换`
               : `高限度全自动模式：后台同步自动调用 AI 过滤与翻译（今日已用 ¥${(status?.today_cost_cny ?? 0).toFixed(4)} / 熔断上限 ¥${(status?.daily_cost_limit_cny ?? 0.5).toFixed(2)}）。点击前往设置切换`
           }
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[12px] font-medium border crisp-transition whitespace-nowrap ${

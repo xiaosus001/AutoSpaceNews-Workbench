@@ -92,12 +92,11 @@ def normalize_tags(tags: Optional[Dict[str, Any]]) -> Dict[str, List[str]]:
     return out
 
 
-def _is_notam_expired(valid_to: str) -> bool:
-    raw = (valid_to or "").strip()
-    if not raw:
-        return False
-    now_utc = datetime.now(timezone.utc)
-    cleaned = raw.replace("Z", "+00:00").replace("UTC", "").strip()
+def _parse_notam_dt(raw: str) -> Optional[datetime]:
+    s = (raw or "").strip()
+    if not s:
+        return None
+    cleaned = s.replace("Z", "+00:00").replace("UTC", "").strip()
     for fmt in (
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d %H:%M",
@@ -105,19 +104,67 @@ def _is_notam_expired(valid_to: str) -> bool:
         "%Y-%m-%dT%H:%M",
         "%Y/%m/%d %H:%M",
         "%Y-%m-%d",
+        "%m/%d/%Y",
     ):
         try:
-            dt = datetime.strptime(cleaned[:19], fmt).replace(tzinfo=timezone.utc)
-            return dt < now_utc
+            return datetime.strptime(cleaned[:19], fmt).replace(tzinfo=timezone.utc)
         except ValueError:
             pass
     try:
         dt = datetime.fromisoformat(cleaned)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return dt < now_utc
+        return dt.astimezone(timezone.utc)
     except Exception:
+        return None
+
+
+def _is_notam_expired(valid_to: str) -> bool:
+    dt = _parse_notam_dt(valid_to)
+    if dt is None:
         return False
+    return dt < datetime.now(timezone.utc)
+
+
+def _classify_notam_time(valid_from: str, valid_to: str) -> tuple:
+    now_utc = datetime.now(timezone.utc)
+    dt_from = _parse_notam_dt(valid_from)
+    dt_to = _parse_notam_dt(valid_to)
+    short_date = dt_from.strftime("%m/%d") if dt_from else (dt_to.strftime("%m/%d") if dt_to else "")
+    if dt_to is not None and dt_to < now_utc:
+        return "expired", True, short_date
+    if dt_from is not None and dt_from > now_utc:
+        return "upcoming", False, short_date
+    return "active", False, short_date
+
+
+def _short_site_name(nearest_site: str, region: str, title: str) -> str:
+    raw = (nearest_site or "").split(" (")[0].strip()
+    aliases = (
+        ("文昌", "文昌"),
+        ("酒泉", "酒泉"),
+        ("西昌", "西昌"),
+        ("太原", "太原"),
+        ("海阳", "海阳"),
+        ("肯尼迪", "卡角"),
+        ("卡纳维拉尔", "卡角"),
+        ("Starbase", "Starbase"),
+        ("博卡奇卡", "Starbase"),
+        ("范登堡", "范登堡"),
+        ("瓦洛普斯", "瓦洛普斯"),
+        ("库鲁", "库鲁"),
+        ("种子岛", "种子岛"),
+        ("达万", "印度发射场"),
+        ("拜科努尔", "拜科努尔"),
+        ("东方航天发射场", "东方港"),
+        ("玛希亚", "玛希亚"),
+    )
+    for k, short in aliases:
+        if k.lower() in raw.lower() or k.lower() in (title or "").lower():
+            return short
+    if raw:
+        return raw[:8]
+    return (region or "航警")[:10]
 
 
 def _ensure_dirs():
@@ -893,10 +940,15 @@ def list_launches(limit: int = 40) -> List[Dict[str, Any]]:
 # ============================================================
 # 航警与落区 (NOTAM / NOTMAR)
 # ============================================================
-def save_auto_notams(items: List[Dict[str, Any]]):
-    """Replace auto-fetched NOTAM/NOTMAR records while preserving user manual parses."""
+def save_auto_notams(items: List[Dict[str, Any]], succeeded_sources: Optional[List[str]] = None):
+    """Replace auto-fetched NOTAM/NOTMAR records ONLY for sources that succeeded, preserving manual & healthy cached future NOTAMs."""
     with get_conn() as conn:
-        conn.execute("DELETE FROM notams WHERE source_type != 'manual'")
+        if succeeded_sources is None:
+            conn.execute("DELETE FROM notams WHERE source_type != 'manual'")
+        else:
+            for st in set(succeeded_sources):
+                if st and st != "manual":
+                    conn.execute("DELETE FROM notams WHERE source_type = ?", (st,))
         for it in items:
             conn.execute(
                 """
@@ -968,12 +1020,25 @@ def list_notams() -> List[Dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM notams ORDER BY source_type = 'manual' DESC, created_at DESC").fetchall()
         res = []
+        status_rank = {"active": 0, "upcoming": 1, "expired": 2}
         for r in rows:
             d = dict(r)
             d["polygons"] = _loads(d.pop("polygons_json", "[]"), [])
-            d["is_expired"] = _is_notam_expired(d.get("valid_to", ""))
+            t_status, is_exp, short_date = _classify_notam_time(d.get("valid_from", ""), d.get("valid_to", ""))
+            d["time_status"] = t_status
+            d["is_expired"] = is_exp
+            d["short_date"] = short_date
+            site_short = _short_site_name(d.get("nearest_site", ""), d.get("region", ""), d.get("title", ""))
+            prefix = "生效中" if t_status == "active" else ("未来" if t_status == "upcoming" else "已过期")
+            d["short_label"] = f"{prefix}{(' ' + short_date) if short_date else ''} · {site_short}"
             res.append(d)
-        res.sort(key=lambda x: (1 if x["is_expired"] else 0, 0 if x.get("source_type") == "manual" else 1))
+        res.sort(
+            key=lambda x: (
+                status_rank.get(x.get("time_status", "active"), 1),
+                0 if x.get("source_type") == "manual" else 1,
+                x.get("valid_from") or "9999",
+            )
+        )
         return res
 
 

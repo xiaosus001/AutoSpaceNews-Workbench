@@ -131,6 +131,9 @@ export interface NotamItem {
   nearest_site: string
   created_at: string
   is_expired?: boolean
+  time_status?: 'active' | 'upcoming' | 'expired'
+  short_date?: string
+  short_label?: string
 }
 
 export interface LiveStation {

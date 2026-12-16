@@ -269,7 +269,7 @@ export const SettingsModal: React.FC<{
             >
               <div className="font-semibold text-[12px] text-[#2F6B4F]">低限度消耗（推荐默认）</div>
               <div className="text-[11px] text-[#46544A] mt-0.5 leading-snug">
-                早晚抓取新闻/发射/航警走本地规则（0 Token）；仅手动点「汇总 / 改写 / 填表 / PPT」时按需消耗。
+                中文源 0 Token 本地直通，外媒仅做极速中文标题+简略概要翻译（约 ¥0.01/次）；400 字短文/改写/PPT 均手动触发。
               </div>
             </button>
             <button
@@ -417,10 +417,10 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
-        {/* China 9-FIR Autorouter Optional Auth */}
+        {/* China 9-FIR + US Space FIR Autorouter Optional Auth */}
         <div className="pt-3 border-t border-[#D4DDD4] space-y-2">
           <div className="font-medium text-[#1B241E]">
-            中国 9 大飞行情报区航警（可选：Autorouter.aero 免费账号）
+            中美航天航警自动抓取（免费注册 Autorouter.aero 账号，覆盖中国 9 大 FIR + 星舰/卡角/范登堡）
             {cfg.has_autorouter && <span className="text-[#2F6B4F] font-normal ml-1.5">已绑定</span>}
           </div>
           <div className="grid grid-cols-2 gap-2.5">

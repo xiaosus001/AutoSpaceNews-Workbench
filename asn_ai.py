@@ -235,10 +235,26 @@ async def process_articles(
     low_limit_mode = (budget_state.get("effective_mode", "low_limit") == "low_limit") or (not config.has_api_key())
     base_ts = int(time.time())
 
-    # 1. Bypass AI completely if channel mode is 'none' or global low_limit mode is active
-    if filter_mode == "none" or low_limit_mode:
+    # 1. Bypass AI completely if channel mode is 'none'
+    if filter_mode == "none":
+        out = []
+        for idx, a in enumerate(new_articles):
+            out.append({
+                **a,
+                "title_zh": a.get("title", ""),
+                "summary": (a.get("content", "") or "")[:config.SUMMARY_MAX_LENGTH],
+                "tags": {"countries": [], "organizations": [], "domains": []},
+                "source_name": a.get("source", ""),
+                "_new_story": True,
+                "_story_id": f"story_{base_ts}_{idx}",
+            })
+        return out, [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+
+    # 1b. Low-limit budget mode: 0-token local gate & ZH pass + ultra-compact EN->ZH title & brief summary translation
+    if low_limit_mode:
         out = []
         skipped_low = 0
+        en_indices: List[int] = []
         for idx, a in enumerate(new_articles):
             title = a.get("title", "")
             if filter_mode == "space":
@@ -248,18 +264,78 @@ async def process_articles(
                 if token_saver and not _passes_general_media_gate(a):
                     skipped_low += 1
                     continue
-            out.append({
+            item = {
                 **a,
                 "title_zh": title,
                 "summary": (a.get("content", "") or title)[:config.SUMMARY_MAX_LENGTH],
-                "tags": _rule_tag_zh_article(a) if filter_mode != "none" else {"countries": [], "organizations": [], "domains": []},
+                "tags": _rule_tag_zh_article(a),
                 "source_name": a.get("source", ""),
                 "_new_story": True,
                 "_story_id": f"story_{base_ts}_{idx}",
-            })
-        if low_limit_mode and filter_mode != "none":
-            logger.info(f"Low-limit 0-token ingest ({filter_mode}): {len(out)} kept, {skipped_low} filtered locally (0 tokens)")
-        return out, [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+            }
+            out.append(item)
+            # Detect foreign non-Chinese articles needing lightweight Chinese translation
+            cjk_cnt = sum(1 for ch in title if "\u4e00" <= ch <= "\u9fff")
+            if a.get("lang") != "zh" and cjk_cnt < 3:
+                en_indices.append(len(out) - 1)
+
+        total_in = total_out = total_cache = 0
+        limit_cny = float(budget_state.get("daily_cost_limit_cny") or 0.0)
+        today_cny = float(budget_state.get("today_cost_cny") or 0.0)
+        can_translate = config.has_api_key() and (limit_cny <= 0 or today_cny < limit_cny)
+        if en_indices and can_translate:
+            tr_sys = (
+                "你是航天快讯极速译员。将英文航天新闻批量译为简洁中文标题（保留SpaceX/Starship/Starlink/NASA/ESA等专名）"
+                "和80~110字中文概略。只返回严格JSON：{\"r\":[[编号,\"中文标题\",\"中文概略\"]]}"
+            )
+            batch_sz = 25
+            for b_start in range(0, len(en_indices), batch_sz):
+                sub_idxs = en_indices[b_start : b_start + batch_sz]
+                lines = []
+                for j, oi in enumerate(sub_idxs):
+                    it = out[oi]
+                    snippet = (it.get("content") or it.get("summary") or "")[:240].replace("\n", " ")
+                    lines.append(f"[{j}] {it.get('title', '')[:120]} || {snippet}")
+                try:
+                    raw_tr, u_tr = await _call_llm(
+                        [
+                            {"role": "system", "content": tr_sys},
+                            {"role": "user", "content": "\n".join(lines)},
+                        ],
+                        temperature=0.2,
+                        max_tokens=3000,
+                        json_mode=True,
+                    )
+                    total_in += u_tr["input_tokens"]
+                    total_out += u_tr["output_tokens"]
+                    total_cache += u_tr.get("cache_hit_tokens", 0)
+                    parsed_tr = json.loads(_strip_markdown_code_block(raw_tr))
+                    rows_tr = parsed_tr.get("r", parsed_tr.get("results", [])) if isinstance(parsed_tr, dict) else parsed_tr
+                    if isinstance(rows_tr, list):
+                        for row in rows_tr:
+                            if isinstance(row, list) and len(row) >= 2:
+                                try:
+                                    j = int(row[0])
+                                except Exception:
+                                    continue
+                                if 0 <= j < len(sub_idxs):
+                                    target = out[sub_idxs[j]]
+                                    if str(row[1]).strip():
+                                        target["title_zh"] = str(row[1]).strip()
+                                    if len(row) >= 3 and str(row[2]).strip():
+                                        target["summary"] = str(row[2]).strip()[:config.SUMMARY_MAX_LENGTH]
+                except Exception as e:
+                    logger.warning(f"Low-limit EN->ZH translation batch failed, kept raw: {e}")
+
+        logger.info(
+            f"Low-limit ingest ({filter_mode}): {len(out)} kept ({len(en_indices)} EN translated), "
+            f"{skipped_low} skipped, {total_in}in/{total_out}out"
+        )
+        return out, [], {
+            "input_tokens": total_in,
+            "output_tokens": total_out,
+            "cache_hit_tokens": total_cache,
+        }
 
     # 2. Local zero-token filtering & optional Chinese direct pass
     direct_results: List[Dict] = []

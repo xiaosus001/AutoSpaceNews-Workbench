@@ -146,32 +146,35 @@ export const RadarMiniPane: React.FC<Props> = ({
         .addTo(group)
     })
 
-    notams.forEach((n) => {
-      const color = HAZARD_COLORS[n.hazard_type] || '#A36733'
+    notams.filter((n) => !n.is_expired).forEach((n) => {
+      const isUpcoming = n.time_status === 'upcoming'
+      const color = isUpcoming ? '#3B6E52' : (HAZARD_COLORS[n.hazard_type] || '#A36733')
       ;(n.polygons || []).forEach((poly) => {
         if (!poly || poly.length < 3) return
         L.polygon(poly as L.LatLngExpression[], {
           color,
-          weight: 2,
+          weight: isUpcoming ? 1.8 : 2.2,
+          dashArray: isUpcoming ? '5 4' : undefined,
           fillColor: color,
-          fillOpacity: 0.32,
+          fillOpacity: isUpcoming ? 0.2 : 0.32,
         })
           .bindPopup(
-            `<div style="font-size:13px"><strong>${escapeHtml(n.title)}</strong><div style="color:#46544A;margin-top:3px">${escapeHtml(n.nearest_site || n.region)}</div></div>`
+            `<div style="font-size:13px"><strong>${escapeHtml(n.title)}</strong><div style="color:#46544A;margin-top:3px">${escapeHtml(n.valid_from || '')} ${n.valid_to ? '→ ' + escapeHtml(n.valid_to) : ''}</div><div style="color:#3B6E52;margin-top:2px">${escapeHtml(n.nearest_site || n.region)}</div></div>`
           )
           .addTo(group)
       })
 
       if (n.center_lat != null && n.center_lon != null) {
-        // Pulsing beacon so small polygons are ALWAYS visible even zoomed out!
         const icon = L.divIcon({
           className: '',
           iconSize: [14, 14],
           iconAnchor: [7, 7],
-          html: `<div class="notam-beacon"><span class="notam-beacon-ring" style="background:${color}"></span><div class="notam-beacon-core" style="background:${color}"></div></div>`,
+          html: isUpcoming
+            ? `<div class="notam-beacon"><div class="notam-beacon-core" style="background:${color}"></div></div>`
+            : `<div class="notam-beacon"><span class="notam-beacon-ring" style="background:${color}"></span><div class="notam-beacon-core" style="background:${color}"></div></div>`,
         })
         L.marker([n.center_lat, n.center_lon], { icon })
-          .bindTooltip(n.code || n.title.slice(0, 20), { permanent: true, direction: 'top', offset: [0, -8], className: 'notam-map-label' })
+          .bindTooltip(n.short_label || n.code || n.title.slice(0, 20), { permanent: true, direction: 'top', offset: [0, -8], className: 'notam-map-label' })
           .addTo(group)
       }
     })

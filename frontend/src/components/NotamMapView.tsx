@@ -104,6 +104,7 @@ export const NotamMapView: React.FC<Props> = ({
   const [baseLayer, setBaseLayer] = useState<'voyager' | 'light' | 'satellite'>('voyager')
   const [showStations, setShowStations] = useState(true)
   const [panelTab, setPanelTab] = useState<'list' | 'parse'>('list')
+  const [statusFilter, setStatusFilter] = useState<'unexpired' | 'active' | 'upcoming' | 'expired'>('unexpired')
   const [selectedNotam, setSelectedNotam] = useState<NotamItem | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [capturing, setCapturing] = useState(false)
@@ -156,10 +157,20 @@ export const NotamMapView: React.FC<Props> = ({
     }).addTo(map)
   }, [baseLayer])
 
+  const getTimeStatus = (n: NotamItem): 'active' | 'upcoming' | 'expired' =>
+    n.time_status || (n.is_expired ? 'expired' : 'active')
+
+  const visibleNotams = notams.filter((n) => {
+    const st = getTimeStatus(n)
+    if (statusFilter === 'unexpired') return st !== 'expired'
+    return st === statusFilter
+  })
+
   const fitAllActiveNotams = () => {
     const map = mapRef.current
     if (!map) return
-    const pts = notams.flatMap((n) => (n.polygons || []).flat())
+    const targetList = visibleNotams.length > 0 ? visibleNotams : notams
+    const pts = targetList.flatMap((n) => (n.polygons || []).flat())
     if (pts.length >= 3) {
       map.fitBounds(L.latLngBounds(pts as L.LatLngExpression[]), { padding: [60, 60], maxZoom: 7 })
     } else {
@@ -231,21 +242,27 @@ export const NotamMapView: React.FC<Props> = ({
       })
     }
 
-    // 4. Active NOTAM / NOTMAR Polygons + Pulsing Beacons + Dashed Launch Trajectory Line
-    notams.forEach((n) => {
-      const color = HAZARD_COLORS[n.hazard_type] || '#A36733'
+    // 4. Active + Upcoming NOTAM / NOTMAR Polygons + Annotated Beacons + Trajectory Line
+    visibleNotams.forEach((n) => {
+      const tStatus = getTimeStatus(n)
+      const isUpcoming = tStatus === 'upcoming'
+      const isExpired = tStatus === 'expired'
+      const baseColor = HAZARD_COLORS[n.hazard_type] || '#A36733'
+      const color = isExpired ? '#7E8F82' : isUpcoming ? '#3B6E52' : baseColor
       const isSelected = selectedNotam?.id === n.id
+      const statusBadge = isExpired ? '已过期' : isUpcoming ? '未来预告' : '生效中'
       ;(n.polygons || []).forEach((poly) => {
         if (!poly || poly.length < 3) return
         const layer = L.polygon(poly as L.LatLngExpression[], {
           color: isSelected ? '#1B241E' : color,
-          weight: isSelected ? 3 : 2.2,
+          weight: isSelected ? 3 : isUpcoming ? 2 : 2.4,
+          dashArray: isUpcoming ? '6 4' : isExpired ? '3 4' : undefined,
           fillColor: color,
-          fillOpacity: isSelected ? 0.42 : 0.28,
+          fillOpacity: isSelected ? 0.42 : isExpired ? 0.14 : isUpcoming ? 0.2 : 0.3,
         })
         layer.bindPopup(
           `<div style="font-size:13px;max-width:290px;line-height:1.5">
-            <div style="font-weight:600;color:${color}">${escapeHtml(n.title)}</div>
+            <div style="font-weight:600;color:${color}">[${statusBadge}] ${escapeHtml(n.title)}</div>
             ${n.valid_from ? `<div style="margin-top:4px;color:#46544A">窗口：${escapeHtml(n.valid_from)} ~ ${escapeHtml(n.valid_to)}</div>` : ''}
             ${n.nearest_site ? `<div style="margin-top:2px;color:#3B6E52">邻近发射场：${escapeHtml(n.nearest_site)}</div>` : ''}
             <div style="margin-top:6px;font-size:12px;color:#6C7B70;white-space:pre-wrap;max-height:96px;overflow:auto">${escapeHtml((n.raw_text || '').slice(0, 260))}</div>
@@ -256,15 +273,17 @@ export const NotamMapView: React.FC<Props> = ({
       })
 
       if (n.center_lat != null && n.center_lon != null) {
-        // Pulsing beacon + permanent label so polygons are unmistakable at any zoom!
         const icon = L.divIcon({
           className: '',
           iconSize: [14, 14],
           iconAnchor: [7, 7],
-          html: `<div class="notam-beacon"><span class="notam-beacon-ring" style="background:${color}"></span><div class="notam-beacon-core" style="background:${color}"></div></div>`,
+          html: isUpcoming || isExpired
+            ? `<div class="notam-beacon"><div class="notam-beacon-core" style="background:${color};opacity:${isExpired ? 0.55 : 0.95}"></div></div>`
+            : `<div class="notam-beacon"><span class="notam-beacon-ring" style="background:${color}"></span><div class="notam-beacon-core" style="background:${color}"></div></div>`,
         })
+        const mapLabel = n.short_label || `${statusBadge} · ${n.code || n.title.slice(0, 18)}`
         L.marker([n.center_lat, n.center_lon], { icon })
-          .bindTooltip(n.code || n.title.slice(0, 24), {
+          .bindTooltip(mapLabel, {
             permanent: true,
             direction: 'top',
             offset: [0, -10],
@@ -274,7 +293,7 @@ export const NotamMapView: React.FC<Props> = ({
           .addTo(group)
 
         // Dashed estimated trajectory line from nearest launch site
-        if (n.nearest_site) {
+        if (n.nearest_site && !isExpired) {
           const siteName = n.nearest_site.split(' (')[0]
           const matchedSite = launchSites.find((s) => s.name === siteName)
           if (matchedSite) {
@@ -283,13 +302,13 @@ export const NotamMapView: React.FC<Props> = ({
                 [matchedSite.lat, matchedSite.lon],
                 [n.center_lat, n.center_lon],
               ],
-              { color, weight: 1.8, dashArray: '6 5', opacity: 0.78 }
+              { color, weight: 1.8, dashArray: '6 5', opacity: isUpcoming ? 0.55 : 0.78 }
             ).addTo(group)
           }
         }
       }
     })
-  }, [notams, launchSites, launches, stations, showStations, selectedNotam])
+  }, [notams, statusFilter, launchSites, launches, stations, showStations, selectedNotam])
 
   // Auto-fit once when notams first load
   useEffect(() => {
@@ -367,8 +386,10 @@ export const NotamMapView: React.FC<Props> = ({
     }
   }
 
-  const activeNotams = notams.filter((n) => !n.is_expired)
-  const expiredNotams = notams.filter((n) => n.is_expired)
+  const activeNotams = notams.filter((n) => getTimeStatus(n) === 'active')
+  const upcomingNotams = notams.filter((n) => getTimeStatus(n) === 'upcoming')
+  const expiredNotams = notams.filter((n) => getTimeStatus(n) === 'expired')
+  const unexpiredCount = activeNotams.length + upcomingNotams.length
 
   return (
     <div className="flex-1 flex flex-col lg:flex-row overflow-hidden p-2.5 gap-2.5">
@@ -383,7 +404,7 @@ export const NotamMapView: React.FC<Props> = ({
                 panelTab === 'list' ? 'bg-[#FAFBF9] text-[#3B6E52] font-semibold shadow-sm' : 'text-[#46544A]'
               }`}
             >
-              生效 ({activeNotams.length}){expiredNotams.length > 0 ? ` · 过期 ${expiredNotams.length}` : ''}
+              航警 ({unexpiredCount})
             </button>
             <button
               type="button"
@@ -407,10 +428,12 @@ export const NotamMapView: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* China 9-FIR Autorouter Hint Banner */}
-        <div className="px-3 py-2 border-b border-[#D4DDD4] bg-[#F4EBDF]/60 flex items-center justify-between gap-2 text-[13px]">
+        {/* China + US FIR Autorouter Hint Banner */}
+        <div className="px-3 py-2 border-b border-[#D4DDD4] bg-[#F4EBDF]/60 flex items-center justify-between gap-2 text-[12px]">
           <span className={hasChinaFirAuth ? 'text-[#2F6B4F] font-medium' : 'text-[#A36733]'}>
-            {hasChinaFirAuth ? '中国 9 大 FIR 自动抓取已启用' : '中国 FIR 航警：可填免费 Autorouter 账号解锁'}
+            {hasChinaFirAuth
+              ? '中美 FIR 航警自动抓取已启用（中国9大FIR + 星舰/卡角）'
+              : '国内 + 星舰远海未来航警：填免费 Autorouter 账号一键解锁'}
           </span>
           <button
             type="button"
@@ -422,12 +445,39 @@ export const NotamMapView: React.FC<Props> = ({
           </button>
         </div>
 
+        {/* Status Filter Pills */}
+        {panelTab === 'list' && (
+          <div className="px-2.5 py-1.5 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center gap-1 text-[12px] overflow-x-auto">
+            {(
+              [
+                ['unexpired', `全部有效 (${unexpiredCount})`],
+                ['active', `生效中 (${activeNotams.length})`],
+                ['upcoming', `未来预告 (${upcomingNotams.length})`],
+                ['expired', `已过期 (${expiredNotams.length})`],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setStatusFilter(k)}
+                className={`px-2 py-0.5 rounded-[6px] whitespace-nowrap crisp-transition ${
+                  statusFilter === k
+                    ? 'bg-[#3B6E52] text-white font-medium'
+                    : 'bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A] hover:border-[#BCC9BC]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+
         {panelTab === 'list' ? (
           <div className="flex-1 overflow-y-auto divide-y divide-[#D4DDD4]">
-            {notams.length === 0 ? (
+            {visibleNotams.length === 0 ? (
               <div className="text-[13px] text-[#6C7B70] text-center py-14 px-5 space-y-3">
                 <Globe2 className="w-8 h-8 mx-auto opacity-45" />
-                <div>暂无生效航警落区</div>
+                <div>当前筛选下暂无航警落区</div>
                 <div className="flex justify-center gap-2">
                   <button type="button" onClick={handleRefresh} className="px-3 py-1.5 rounded-[7px] bg-[#3B6E52] text-white font-medium">
                     同步官方航警
@@ -438,8 +488,9 @@ export const NotamMapView: React.FC<Props> = ({
                 </div>
               </div>
             ) : (
-              notams.map((n) => {
+              visibleNotams.map((n) => {
                 const active = selectedNotam?.id === n.id
+                const tStatus = getTimeStatus(n)
                 const srcLabel =
                   n.source_type === 'manual'
                     ? '手动解析'
@@ -457,13 +508,23 @@ export const NotamMapView: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="text-[14px] font-semibold text-[#1B241E] leading-snug flex items-center gap-1.5 flex-wrap">
-                        <span>{n.title}</span>
-                        {n.is_expired && (
+                      <div className="text-[13px] font-semibold text-[#1B241E] leading-snug flex items-center gap-1.5 flex-wrap">
+                        {tStatus === 'active' && (
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#F4EBDF] text-[#A36733]">
+                            生效中
+                          </span>
+                        )}
+                        {tStatus === 'upcoming' && (
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#D5E2D5] text-[#2F6B4F]">
+                            未来{n.short_date ? ` ${n.short_date}` : ''}
+                          </span>
+                        )}
+                        {tStatus === 'expired' && (
                           <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#E1E9E1] text-[#6C7B70]">
                             已过期
                           </span>
                         )}
+                        <span>{n.title}</span>
                       </div>
                       <button
                         type="button"

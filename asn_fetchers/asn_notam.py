@@ -30,6 +30,11 @@ _AUTOROUTER_NOTAM_URL = "https://api.autorouter.aero/v1.0/notam"
 _CELESTRAK_STATIONS_URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json"
 
 _CHINA_FIRS = ["ZGZU", "ZJSA", "ZPKM", "ZLHW", "ZBPE", "ZSHA", "ZHWH", "ZWUQ", "ZYSH"]
+_US_SPACE_FIRS = ["KZHU", "KZHO", "KZJX", "KZMA", "KZLA", "KZDC"]
+_LAUNCH_SITE_TFR_HINTS = (
+    "BROWNSVILLE", "BOCA CHICA", "STARBASE", "CAPE CANAVERAL",
+    "KENNEDY", "WALLOPS", "VANDENBERG", "KODIAK", "MCGREGOR", "VAN HORN",
+)
 
 _SPACE_HAZARD_KEYWORDS = (
     "ROCKET", "SPACE", "LAUNCH", "AEROSPACE", "DEBRIS", "SPLASHDOWN",
@@ -362,18 +367,25 @@ def _parse_faa_xml_notam(xml_text: str, meta: Dict[str, Any]) -> Optional[Dict[s
     }
 
 
-async def _fetch_faa_space_tfrs(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
+async def _fetch_faa_space_tfrs(client: httpx.AsyncClient) -> Tuple[List[Dict[str, Any]], bool]:
     results: List[Dict[str, Any]] = []
+    ok = False
     try:
         resp = await client.get(_FAA_TFR_LIST_URL)
         resp.raise_for_status()
         items = resp.json()
-        targets = [
-            it for it in items
-            if "SPACE" in str(it.get("type", "")).upper()
-            or _is_aerospace_warning(str(it.get("description", "")))
-        ]
-        for it in targets[:15]:
+        ok = True
+        targets = []
+        for it in items:
+            t_up = str(it.get("type", "")).upper()
+            desc_up = str(it.get("description", "")).upper()
+            if (
+                "SPACE" in t_up
+                or _is_aerospace_warning(desc_up)
+                or (t_up in ("HAZARDS", "SPECIAL") and any(h in desc_up for h in _LAUNCH_SITE_TFR_HINTS))
+            ):
+                targets.append(it)
+        for it in targets[:30]:
             nid = str(it.get("notam_id", "")).replace("/", "_")
             if not nid:
                 continue
@@ -385,18 +397,19 @@ async def _fetch_faa_space_tfrs(client: httpx.AsyncClient) -> List[Dict[str, Any
                     results.append(parsed)
             except Exception as e:
                 logger.debug(f"FAA TFR detail {nid} skipped: {e}")
-        logger.info(f"FAA Space TFRs fetched: {len(results)}")
+        logger.info(f"FAA Space/Launch-site TFRs fetched: {len(results)}")
     except Exception as e:
         logger.warning(f"FAA TFR fetch failed: {e}")
-    return results
+    return results, ok
 
 
-async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
-    """若用户配置了免费的 Autorouter.aero 账号，自动拉取中国 9 大飞行情报区的实时航天 NOTAM"""
+async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> Tuple[List[Dict[str, Any]], bool]:
+    """若用户配置了免费的 Autorouter.aero 账号，自动拉取中国 9 大 FIR + 美国星舰/卡角/范登堡核心 FIR 的实时及未来航天 NOTAM"""
     cred = config.get_autorouter_credentials()
     if not cred.get("email") or not cred.get("password"):
-        return []
+        return [], False
     results: List[Dict[str, Any]] = []
+    ok = False
     try:
         tok_resp = await client.post(
             _AUTOROUTER_TOKEN_URL,
@@ -409,10 +422,14 @@ async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> List[Dict[st
         tok_resp.raise_for_status()
         access_token = tok_resp.json().get("access_token")
         if not access_token:
-            return []
+            return [], False
 
+        ok = True
         headers = {"Authorization": f"Bearer {access_token}"}
-        for fir in _CHINA_FIRS:
+        all_firs = [(fir, "china_fir", "中国航警", f"中国 FIR {fir}") for fir in _CHINA_FIRS] + [
+            (fir, "faa_notam", "美国航警", f"美国 FIR {fir}") for fir in _US_SPACE_FIRS
+        ]
+        for fir, src_type, tag_prefix, reg_label in all_firs:
             try:
                 r = await client.get(
                     _AUTOROUTER_NOTAM_URL,
@@ -426,13 +443,14 @@ async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> List[Dict[st
                     if not _is_aerospace_warning(iteme):
                         continue
                     code = f"{row.get('series', '')}{row.get('number', '')}/{str(row.get('year', ''))[-2:]}".strip()
-                    parsed = parse_notam_text(iteme, code=code, region=f"中国 FIR {fir}")
+                    parsed = parse_notam_text(iteme, code=code, region=reg_label)
                     if not parsed["polygons"]:
                         continue
                     site_hint = parsed["nearest_site"].split(" (")[0] if parsed["nearest_site"] else fir
-                    parsed["id"] = "cn_" + hashlib.md5(f"{fir}:{code}".encode("utf-8")).hexdigest()[:12]
-                    parsed["source_type"] = "china_fir"
-                    parsed["title"] = f"[中国航警] {site_hint} · {code}"
+                    id_prefix = "cn_" if src_type == "china_fir" else "ar_us_"
+                    parsed["id"] = id_prefix + hashlib.md5(f"{fir}:{code}".encode("utf-8")).hexdigest()[:12]
+                    parsed["source_type"] = src_type
+                    parsed["title"] = f"[{tag_prefix}] {site_hint} · {code}"
                     if row.get("startvalidity"):
                         parsed["valid_from"] = datetime.fromtimestamp(int(row["startvalidity"]), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
                     if row.get("endvalidity"):
@@ -440,29 +458,35 @@ async def _fetch_china_fir_autorouter(client: httpx.AsyncClient) -> List[Dict[st
                     parsed["created_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     results.append(parsed)
             except Exception as e:
-                logger.debug(f"China FIR {fir} skipped: {e}")
-        logger.info(f"China FIR Autorouter aerospace NOTAMs fetched: {len(results)}")
+                logger.debug(f"Autorouter FIR {fir} skipped: {e}")
+        logger.info(f"Autorouter CN+US aerospace NOTAMs fetched: {len(results)}")
     except Exception as e:
-        logger.warning(f"Autorouter China FIR fetch failed: {e}")
-    return results
+        logger.warning(f"Autorouter FIR fetch failed: {e}")
+    return results, ok
 
 
 async def fetch_auto_notams() -> List[Dict[str, Any]]:
     parsed_list: List[Dict[str, Any]] = []
+    succeeded_sources: List[str] = []
     async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=20.0)) as client:
-        # 1. FAA Space Operations TFRs
-        faa_items = await _fetch_faa_space_tfrs(client)
+        # 1. FAA Space Operations & Launch-Site Hazards TFRs
+        faa_items, faa_ok = await _fetch_faa_space_tfrs(client)
         parsed_list.extend(faa_items)
+        if faa_ok:
+            succeeded_sources.append("faa_notam")
 
-        # 2. China 9-FIR Autorouter (if configured)
-        cn_items = await _fetch_china_fir_autorouter(client)
-        parsed_list.extend(cn_items)
+        # 2. China 9-FIR + US Space FIRs via Autorouter (if configured)
+        ar_items, ar_ok = await _fetch_china_fir_autorouter(client)
+        parsed_list.extend(ar_items)
+        if ar_ok:
+            succeeded_sources.append("china_fir")
 
         # 3. NGA MSI Global Maritime Broadcast Warnings
         try:
             resp = await client.get(_NGA_MSI_URL, params={"output": "json", "status": "A"})
             resp.raise_for_status()
             data = resp.json()
+            succeeded_sources.append("nga_msi")
             warnings = data.get("broadcast-warn") or data.get("results") or []
             for w in warnings:
                 txt = str(w.get("text") or "")
@@ -485,8 +509,8 @@ async def fetch_auto_notams() -> List[Dict[str, Any]]:
         except Exception as e:
             logger.warning(f"NGA MSI fetch skipped: {e}")
 
-    db.save_auto_notams(parsed_list)
-    logger.info(f"Total auto aerospace NOTAM/NOTMAR saved: {len(parsed_list)}")
+    db.save_auto_notams(parsed_list, succeeded_sources=succeeded_sources)
+    logger.info(f"Total auto aerospace NOTAM/NOTMAR saved: {len(parsed_list)} (sources ok: {succeeded_sources})")
     return parsed_list
 
 
