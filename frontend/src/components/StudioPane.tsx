@@ -137,12 +137,16 @@ export const StudioPane: React.FC<Props> = ({
   const [fsWriting, setFsWriting] = useState(false)
   const [fsConfirmWrite, setFsConfirmWrite] = useState(false)
   const [fillingShortField, setFillingShortField] = useState('')
+  const lastAutoFilledRef = useRef<string>('')
 
   // Auto-seed Feishu dynamic form whenever a story is loaded via 「入稿」 or schema syncs
   useEffect(() => {
     const primary = stories[0]
     setFsConfirmWrite(false)
     if (!primary || editableFields.length === 0) return
+    const autoKey = `${primary.story_id}:${editableFields.length}`
+    if (lastAutoFilledRef.current === autoKey) return
+    lastAutoFilledRef.current = autoKey
 
     const rankedSources = rankStorySources(primary.sources)
     const primaryUrl = rankedSources[0]?.url || ''
@@ -182,7 +186,7 @@ export const StudioPane: React.FC<Props> = ({
     }
     setFsValues(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stories[0]?.story_id, stories[0]?.short_text, feishu.fields.length])
+  }, [stories[0]?.story_id, feishu.fields.length])
 
   const handleFillShort400 = async (fieldName: string) => {
     const primary = stories[0]
@@ -567,17 +571,40 @@ export const StudioPane: React.FC<Props> = ({
                     <div key={f.field_name} className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <label className="text-[12px] font-medium text-[#46544A]">{f.field_name}</label>
-                        {f.type === 1 && !f.is_primary && stories[0] && (
-                          <button
-                            type="button"
-                            onClick={() => handleFillShort400(f.field_name)}
-                            disabled={fillingShortField === f.field_name}
-                            className="text-[11px] font-medium text-[#3B6E52] hover:underline disabled:opacity-50 inline-flex items-center gap-1"
-                            title="若已汇总则秒填，未汇总则自动生成约 400 字缩略短文并填入"
-                          >
-                            {fillingShortField === f.field_name && <Loader2 className="w-3 h-3 animate-spin" />}
-                            {stories[0].short_text ? '填入400字短文' : '生成并填入400字短文'}
-                          </button>
+                        {f.type === 1 && !f.is_primary && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const txt = await navigator.clipboard.readText()
+                                  if (txt) {
+                                    setVal(txt)
+                                    onToast(`已粘贴到「${f.field_name}」`, 'success')
+                                  } else {
+                                    onToast('剪贴板为空', 'info')
+                                  }
+                                } catch {
+                                  onToast('请点击下方输入框后按 Ctrl+V 粘贴', 'info')
+                                }
+                              }}
+                              className="text-[11px] text-[#46544A] hover:text-[#3B6E52] hover:underline"
+                            >
+                              粘贴
+                            </button>
+                            {stories[0] && (
+                              <button
+                                type="button"
+                                onClick={() => handleFillShort400(f.field_name)}
+                                disabled={fillingShortField === f.field_name}
+                                className="text-[11px] font-medium text-[#3B6E52] hover:underline disabled:opacity-50 inline-flex items-center gap-1"
+                                title="若已汇总则秒填，未汇总则自动生成约 400 字缩略短文并填入"
+                              >
+                                {fillingShortField === f.field_name && <Loader2 className="w-3 h-3 animate-spin" />}
+                                {stories[0].short_text ? '填入400字短文' : '生成并填入400字短文'}
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                       {f.type === 3 && f.options?.length ? (
@@ -640,6 +667,7 @@ export const StudioPane: React.FC<Props> = ({
                           rows={val.length > 60 ? 3 : 2}
                           value={val}
                           onChange={(e) => setVal(e.target.value)}
+                          placeholder="支持直接输入或 Ctrl+V 粘贴文字..."
                           className="w-full rounded-[7px] p-2 text-[13px] leading-relaxed monet-input resize-y"
                         />
                       ) : (
