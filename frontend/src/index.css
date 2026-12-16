@@ -4,25 +4,25 @@
 
 :root {
   color-scheme: light;
-  --canvas: #e8e3d9;
-  --surface: #f4f1ea;
-  --surface-sub: #ece7de;
-  --surface-hover: #e2dcd0;
-  --border: #d8d1c4;
-  --border-strong: #c4bba9;
-  --ink: #24211d;
-  --ink-2: #544e45;
-  --ink-muted: #787166;
-  --iris: #4e5d78;
-  --iris-hover: #3d4b63;
-  --iris-soft: #e4e8ee;
-  --sage: #3a6f5e;
-  --sage-soft: #e2ece7;
-  --ochre: #a66332;
-  --ochre-soft: #f2e7d9;
-  --rose: #a8465b;
-  --rose-soft: #f3e4e7;
-  --violet: #6b5d7a;
+  --canvas: #e9ede9;
+  --surface: #fafbf9;
+  --surface-sub: #f1f4f1;
+  --surface-hover: #e1e9e1;
+  --border: #d4ddd4;
+  --border-strong: #bcc9bc;
+  --ink: #1b241e;
+  --ink-2: #46544a;
+  --ink-muted: #6C7B70;
+  --iris: #3b6e52;
+  --iris-hover: #2d5840;
+  --iris-soft: #d5e2d5;
+  --sage: #2f6b4f;
+  --sage-soft: #d5e2d5;
+  --ochre: #a36733;
+  --ochre-soft: #f4ebdf;
+  --rose: #b24a5c;
+  --rose-soft: #f5e6e9;
+  --violet: #556b63;
   --ease-crisp: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 150ms;
   --dur-base: 190ms;
@@ -43,7 +43,7 @@ body,
 }
 
 .monet-bar {
-  background: #efece3;
+  background: #f2f5f2;
   border-bottom: 1px solid var(--border);
 }
 
@@ -60,7 +60,7 @@ body,
 }
 
 .monet-input {
-  background: #faf8f4;
+  background: #ffffff;
   border: 1px solid var(--border-strong);
   color: var(--ink);
   transition: border-color var(--dur-fast) var(--ease-crisp), box-shadow var(--dur-fast) var(--ease-crisp);
@@ -68,7 +68,7 @@ body,
 
 .monet-input:focus {
   border-color: var(--iris);
-  box-shadow: 0 0 0 2px rgba(78, 93, 120, 0.16);
+  box-shadow: 0 0 0 2px rgba(59, 110, 82, 0.16);
   outline: none;
 }
 
@@ -194,7 +194,7 @@ dialog.monet-dialog {
   border-radius: 14px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 20px 48px -16px rgba(36, 33, 29, 0.2);
+  box-shadow: 0 20px 48px -16px rgba(27, 36, 30, 0.2);
   max-width: min(92vw, 580px);
   width: 100%;
   opacity: 0;
@@ -227,7 +227,7 @@ dialog.monet-dialog:modal {
 }
 
 dialog.monet-dialog::backdrop {
-  background: rgba(36, 33, 29, 0);
+  background: rgba(27, 36, 30, 0);
   overflow: hidden;
   overscroll-behavior: contain;
   transition:
@@ -237,12 +237,12 @@ dialog.monet-dialog::backdrop {
 }
 
 dialog.monet-dialog[open]::backdrop {
-  background: rgba(36, 33, 29, 0.3);
+  background: rgba(27, 36, 30, 0.3);
 }
 
 @starting-style {
   dialog.monet-dialog[open]::backdrop {
-    background: rgba(36, 33, 29, 0);
+    background: rgba(27, 36, 30, 0);
   }
 }
 
@@ -269,7 +269,7 @@ dialog.monet-dialog[open]::backdrop {
   height: 14px;
   border-radius: 9999px;
   border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(36, 33, 29, 0.28);
+  box-shadow: 0 2px 6px rgba(27, 36, 30, 0.28);
 }
 
 /* Monet purple-mist map chrome & scrollbar */
@@ -281,7 +281,7 @@ dialog.monet-dialog[open]::backdrop {
   font-weight: 600 !important;
   padding: 2px 6px !important;
   border-radius: 6px !important;
-  box-shadow: 0 2px 8px rgba(36, 33, 29, 0.1) !important;
+  box-shadow: 0 2px 8px rgba(27, 36, 30, 0.1) !important;
 }
 
 ::-webkit-scrollbar {
@@ -292,15 +292,15 @@ dialog.monet-dialog[open]::backdrop {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(78, 93, 120, 0.22);
+  background: rgba(59, 110, 82, 0.22);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(78, 93, 120, 0.42);
+  background: rgba(59, 110, 82, 0.42);
 }
 
 .leaflet-container {
-  background: #e2dcd0 !important;
+  background: #e1e9e1 !important;
   font-family: inherit !important;
 }
 .leaflet-popup-content-wrapper,
@@ -308,7 +308,7 @@ dialog.monet-dialog[open]::backdrop {
   background: var(--surface) !important;
   color: var(--ink) !important;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 10px 28px -8px rgba(36, 33, 29, 0.18) !important;
+  box-shadow: 0 10px 28px -8px rgba(27, 36, 30, 0.18) !important;
   border-radius: 10px !important;
 }
 

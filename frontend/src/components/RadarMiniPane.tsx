@@ -18,10 +18,10 @@ interface Props {
 }
 
 const HAZARD_COLORS: Record<string, string> = {
-  rocket: '#A66332',
-  debris: '#A8465B',
-  splashdown: '#4E5D78',
-  airspace: '#6B5D7A',
+  rocket: '#A36733',
+  debris: '#B24A5C',
+  splashdown: '#3B6E52',
+  airspace: '#556B63',
 }
 
 function escapeHtml(raw: string): string {
@@ -126,7 +126,7 @@ export const RadarMiniPane: React.FC<Props> = ({
         radius: 4.5,
         color: '#ffffff',
         weight: 1.5,
-        fillColor: '#4E5D78',
+        fillColor: '#3B6E52',
         fillOpacity: 0.9,
       })
         .bindTooltip(s.name)
@@ -134,7 +134,7 @@ export const RadarMiniPane: React.FC<Props> = ({
     })
 
     stations.forEach((st) => {
-      const color = st.norad_id === 48274 ? '#3A6F5E' : '#6B5D7A'
+      const color = st.norad_id === 48274 ? '#2F6B4F' : '#556B63'
       L.circleMarker([st.lat, st.lon], {
         radius: 5.5,
         color: '#ffffff',
@@ -147,7 +147,7 @@ export const RadarMiniPane: React.FC<Props> = ({
     })
 
     notams.forEach((n) => {
-      const color = HAZARD_COLORS[n.hazard_type] || '#A66332'
+      const color = HAZARD_COLORS[n.hazard_type] || '#A36733'
       ;(n.polygons || []).forEach((poly) => {
         if (!poly || poly.length < 3) return
         L.polygon(poly as L.LatLngExpression[], {
@@ -157,7 +157,7 @@ export const RadarMiniPane: React.FC<Props> = ({
           fillOpacity: 0.32,
         })
           .bindPopup(
-            `<div style="font-size:13px"><strong>${escapeHtml(n.title)}</strong><div style="color:#544E45;margin-top:3px">${escapeHtml(n.nearest_site || n.region)}</div></div>`
+            `<div style="font-size:13px"><strong>${escapeHtml(n.title)}</strong><div style="color:#46544A;margin-top:3px">${escapeHtml(n.nearest_site || n.region)}</div></div>`
           )
           .addTo(group)
       })
@@ -212,13 +212,13 @@ export const RadarMiniPane: React.FC<Props> = ({
 
   return (
     <section className="monet-pane flex flex-col overflow-hidden h-full">
-      <div className="px-3 py-1.5 border-b border-[#D8D1C4] flex items-center justify-between gap-2 shrink-0 bg-[#ECE7DE]">
+      <div className="px-3 py-1.5 border-b border-[#D4DDD4] flex items-center justify-between gap-2 shrink-0 bg-[#F1F4F1]">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setSubTab('radar')}
             className={`px-2 py-0.5 rounded-[6px] text-[13px] font-medium flex items-center gap-1 ${
-              subTab === 'radar' ? 'bg-[#F4F1EA] text-[#4E5D78] shadow-sm border border-[#D8D1C4]' : 'text-[#544E45]'
+              subTab === 'radar' ? 'bg-[#FAFBF9] text-[#3B6E52] shadow-sm border border-[#D4DDD4]' : 'text-[#46544A]'
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export const RadarMiniPane: React.FC<Props> = ({
             type="button"
             onClick={() => setSubTab('launches')}
             className={`px-2 py-0.5 rounded-[6px] text-[13px] font-medium flex items-center gap-1 ${
-              subTab === 'launches' ? 'bg-[#F4F1EA] text-[#4E5D78] shadow-sm border border-[#D8D1C4]' : 'text-[#544E45]'
+              subTab === 'launches' ? 'bg-[#FAFBF9] text-[#3B6E52] shadow-sm border border-[#D4DDD4]' : 'text-[#46544A]'
             }`}
           >
             <Rocket className="w-3.5 h-3.5" />
@@ -242,7 +242,7 @@ export const RadarMiniPane: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={fitAllNotams}
-                className="p-1 rounded-[6px] text-[#544E45] hover:text-[#4E5D78] hover:bg-[#E2DCD0]"
+                className="p-1 rounded-[6px] text-[#46544A] hover:text-[#3B6E52] hover:bg-[#E1E9E1]"
                 title="聚焦全部生效航警"
               >
                 <Crosshair className="w-3.5 h-3.5" />
@@ -251,7 +251,7 @@ export const RadarMiniPane: React.FC<Props> = ({
                 type="button"
                 onClick={handleRefreshNotam}
                 disabled={refreshing}
-                className="p-1 rounded-[6px] text-[#544E45] hover:text-[#4E5D78] hover:bg-[#E2DCD0]"
+                className="p-1 rounded-[6px] text-[#46544A] hover:text-[#3B6E52] hover:bg-[#E1E9E1]"
                 title="刷新航警"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -260,7 +260,7 @@ export const RadarMiniPane: React.FC<Props> = ({
                 type="button"
                 onClick={handleCapture}
                 disabled={capturing}
-                className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#E4E8EE] text-[#4E5D78] hover:bg-[#4E5D78] hover:text-white flex items-center gap-1 crisp-transition"
+                className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#D5E2D5] text-[#3B6E52] hover:bg-[#3B6E52] hover:text-white flex items-center gap-1 crisp-transition"
                 title="一键截图塞入下方 B站创作台"
               >
                 {capturing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
@@ -271,7 +271,7 @@ export const RadarMiniPane: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenFullMap}
-            className="p-1 rounded-[6px] text-[#544E45] hover:text-[#4E5D78] hover:bg-[#E2DCD0]"
+            className="p-1 rounded-[6px] text-[#46544A] hover:text-[#3B6E52] hover:bg-[#E1E9E1]"
             title="打开全屏航警地图与手动粘贴解析"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -282,25 +282,25 @@ export const RadarMiniPane: React.FC<Props> = ({
       {subTab === 'radar' ? (
         <div ref={stageRef} className="flex-1 relative min-h-0">
           <div ref={mapElRef} className="w-full h-full" />
-          <div className="pointer-events-none absolute bottom-2 left-2 z-[400] px-2 py-1 rounded-[6px] bg-[#F4F1EA]/92 border border-[#D8D1C4] text-[12px] text-[#544E45] flex items-center gap-2">
-            <span className="font-semibold text-[#24211D]">生效航警 {notams.length}</span>
-            {stations.length > 0 && <span className="text-[#3A6F5E]">· 空间站 {stations.length}</span>}
+          <div className="pointer-events-none absolute bottom-2 left-2 z-[400] px-2 py-1 rounded-[6px] bg-[#FAFBF9]/92 border border-[#D4DDD4] text-[12px] text-[#46544A] flex items-center gap-2">
+            <span className="font-semibold text-[#1B241E]">生效航警 {notams.length}</span>
+            {stations.length > 0 && <span className="text-[#2F6B4F]">· 空间站 {stations.length}</span>}
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto divide-y divide-[#D8D1C4]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[#D4DDD4]">
           {launches.slice(0, 15).map((ln) => (
-            <div key={ln.id} className="px-3 py-2 hover:bg-[#ECE7DE] flex items-center justify-between gap-2">
+            <div key={ln.id} className="px-3 py-2 hover:bg-[#F1F4F1] flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-[#24211D] truncate">{ln.name}</div>
-                <div className="text-[13px] text-[#787166] tabular-nums truncate">
-                  <span className="font-semibold text-[#A66332]">{formatTMinus(ln.net, nowMs)}</span> · {ln.provider}
+                <div className="text-[13px] font-medium text-[#1B241E] truncate">{ln.name}</div>
+                <div className="text-[13px] text-[#6C7B70] tabular-nums truncate">
+                  <span className="font-semibold text-[#A36733]">{formatTMinus(ln.net, nowMs)}</span> · {ln.provider}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onLoadLaunchToStudio(ln)}
-                className="px-2 py-1 rounded-[6px] text-[13px] font-medium bg-[#E4E8EE] text-[#4E5D78] hover:bg-[#4E5D78] hover:text-white shrink-0 flex items-center gap-1"
+                className="px-2 py-1 rounded-[6px] text-[13px] font-medium bg-[#D5E2D5] text-[#3B6E52] hover:bg-[#3B6E52] hover:text-white shrink-0 flex items-center gap-1"
               >
                 <Send className="w-3 h-3" />
                 预告

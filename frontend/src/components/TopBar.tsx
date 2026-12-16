@@ -88,10 +88,10 @@ export const TopBar: React.FC<Props> = ({
       {/* Brand + Tabs */}
       <div className="flex items-center gap-2 lg:gap-3 min-w-0 flex-1 overflow-hidden">
         <div className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded-[7px] bg-[#4E5D78] text-white flex items-center justify-center">
+          <div className="w-7 h-7 rounded-[7px] bg-[#3B6E52] text-white flex items-center justify-center">
             <Rocket className="w-3.5 h-3.5" />
           </div>
-          <span className="hidden md:inline text-[14px] font-semibold tracking-tight text-[#24211D]">AutoSpaceNews</span>
+          <span className="hidden md:inline text-[14px] font-semibold tracking-tight text-[#1B241E]">AutoSpaceNews</span>
         </div>
 
         <nav className="flex items-center gap-0.5 min-w-0 overflow-hidden" aria-label="主视图">
@@ -106,13 +106,13 @@ export const TopBar: React.FC<Props> = ({
                 aria-label={t.label}
                 className={`px-1.5 sm:px-2 lg:px-2.5 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium flex items-center gap-1 crisp-transition whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#E4E8EE] text-[#4E5D78]'
-                    : 'text-[#544E45] hover:text-[#24211D] hover:bg-[#E2DCD0]'
+                    ? 'bg-[#D5E2D5] text-[#3B6E52]'
+                    : 'text-[#46544A] hover:text-[#1B241E] hover:bg-[#E1E9E1]'
                 }`}
               >
                 {t.icon}
                 <span className="hidden sm:inline">{t.label}</span>
-                {t.count ? <span className="tabular-nums text-[#787166]">({t.count})</span> : null}
+                {t.count ? <span className="tabular-nums text-[#6C7B70]">({t.count})</span> : null}
               </button>
             )
           })}
@@ -120,7 +120,7 @@ export const TopBar: React.FC<Props> = ({
 
         {/* Multi-pane Layout Presets (Visible on wide Workbench >= 1280px) */}
         {activeTab === 'workbench' && (
-          <div className="hidden xl:flex items-center gap-0.5 pl-2.5 ml-0.5 border-l border-[#D8D1C4] shrink-0">
+          <div className="hidden xl:flex items-center gap-0.5 pl-2.5 ml-0.5 border-l border-[#D4DDD4] shrink-0">
             {presets.map((p) => {
               const active = layoutPreset === p.id
               return (
@@ -131,8 +131,8 @@ export const TopBar: React.FC<Props> = ({
                   onClick={() => onLayoutChange(p.id)}
                   className={`px-2 py-1 rounded-[7px] text-[12px] flex items-center gap-1 crisp-transition whitespace-nowrap ${
                     active
-                      ? 'bg-[#24211D] text-white font-medium'
-                      : 'text-[#544E45] hover:bg-[#E2DCD0]'
+                      ? 'bg-[#1B241E] text-white font-medium'
+                      : 'text-[#46544A] hover:bg-[#E1E9E1]'
                   }`}
                 >
                   {p.icon}
@@ -157,8 +157,8 @@ export const TopBar: React.FC<Props> = ({
           }
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[12px] font-medium border crisp-transition whitespace-nowrap ${
             (status?.ai_budget_mode || 'low_limit') === 'low_limit'
-              ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E] hover:border-[#9AB8AA]'
-              : 'bg-[#E4E8EE] border-[#C4BBA9] text-[#4E5D78] hover:border-[#9CA7BA]'
+              ? 'bg-[#D5E2D5] border-[#B4CBB4] text-[#2F6B4F] hover:border-[#96B59A]'
+              : 'bg-[#D5E2D5] border-[#BCC9BC] text-[#3B6E52] hover:border-[#9BB5A2]'
           }`}
         >
           {(status?.ai_budget_mode || 'low_limit') === 'low_limit' ? (
@@ -180,8 +180,8 @@ export const TopBar: React.FC<Props> = ({
           onClick={onOpenSettings}
           className={`hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-[12px] tabular-nums border crisp-transition whitespace-nowrap ${
             status?.is_offpeak
-              ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E] font-medium'
-              : 'bg-[#ECE7DE] border-[#D8D1C4] text-[#544E45] hover:border-[#C4BBA9]'
+              ? 'bg-[#D5E2D5] border-[#B4CBB4] text-[#2F6B4F] font-medium'
+              : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A] hover:border-[#BCC9BC]'
           }`}
           title="点击调整早晚定时刷新时间（北京时间 00:30–08:30 为 DeepSeek 谷价 5 折时段）"
         >
@@ -195,7 +195,7 @@ export const TopBar: React.FC<Props> = ({
 
         {isRunning ? (
           <div className="flex items-center gap-1">
-            <span className="inline-flex items-center gap-1 text-[12px] font-medium px-2 py-1 rounded-[7px] bg-[#E4E8EE] text-[#4E5D78] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium px-2 py-1 rounded-[7px] bg-[#D5E2D5] text-[#3B6E52] whitespace-nowrap">
               <Activity className="w-3.5 h-3.5 animate-pulse" />
               <span className="hidden md:inline">{stageLabel}</span>
             </span>
@@ -203,7 +203,7 @@ export const TopBar: React.FC<Props> = ({
               type="button"
               onClick={onCancel}
               aria-label="停止同步"
-              className="px-2 py-1 rounded-[7px] text-[12px] font-medium bg-[#F3E4E7] text-[#A8465B] hover:bg-rose-100 flex items-center gap-1"
+              className="px-2 py-1 rounded-[7px] text-[12px] font-medium bg-[#F5E6E9] text-[#B24A5C] hover:bg-rose-100 flex items-center gap-1"
             >
               <Square className="w-3 h-3 fill-current" />
               <span className="hidden sm:inline">停止</span>
@@ -214,7 +214,7 @@ export const TopBar: React.FC<Props> = ({
             type="button"
             onClick={onRefresh}
             aria-label="立即同步"
-            className="px-2.5 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium bg-[#4E5D78] hover:bg-[#3D4B63] text-white flex items-center gap-1 crisp-transition whitespace-nowrap"
+            className="px-2.5 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium bg-[#3B6E52] hover:bg-[#2D5840] text-white flex items-center gap-1 crisp-transition whitespace-nowrap"
             title="立即同步（快捷键 R）"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -229,8 +229,8 @@ export const TopBar: React.FC<Props> = ({
           title={feishu.logged_in ? `飞书已绑定：${feishu.user_name}` : '绑定个人飞书多维表格'}
           className={`px-2 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium border flex items-center gap-1 crisp-transition whitespace-nowrap ${
             feishu.logged_in
-              ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E]'
-              : 'bg-[#ECE7DE] border-[#D8D1C4] text-[#544E45] hover:text-[#24211D]'
+              ? 'bg-[#D5E2D5] border-[#B4CBB4] text-[#2F6B4F]'
+              : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E]'
           }`}
         >
           <Table2 className="w-3.5 h-3.5" />
@@ -243,13 +243,13 @@ export const TopBar: React.FC<Props> = ({
           aria-label="绑定 B站"
           className={`px-2 py-1 rounded-[7px] text-[12px] lg:text-[13px] font-medium border flex items-center gap-1 crisp-transition whitespace-nowrap ${
             bili.logged_in
-              ? 'bg-[#F4F1EA] border-[#D8D1C4] text-[#24211D] hover:border-[#C4BBA9]'
-              : 'bg-[#ECE7DE] border-[#D8D1C4] text-[#544E45] hover:text-[#24211D]'
+              ? 'bg-[#FAFBF9] border-[#D4DDD4] text-[#1B241E] hover:border-[#BCC9BC]'
+              : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E]'
           }`}
         >
           {bili.logged_in ? (
             <>
-              <UserCheck className="w-3.5 h-3.5 text-[#3A6F5E]" />
+              <UserCheck className="w-3.5 h-3.5 text-[#2F6B4F]" />
               <span className="hidden md:inline max-w-[76px] truncate">{bili.uname || 'B站已连'}</span>
             </>
           ) : (
@@ -263,7 +263,7 @@ export const TopBar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onOpenCosts}
-          className="p-1.5 rounded-[7px] border border-[#D8D1C4] bg-[#F4F1EA] text-[#544E45] hover:text-[#24211D] hover:border-[#C4BBA9]"
+          className="p-1.5 rounded-[7px] border border-[#D4DDD4] bg-[#FAFBF9] text-[#46544A] hover:text-[#1B241E] hover:border-[#BCC9BC]"
           aria-label="Token 统计"
           title="Token 统计与费用"
         >
@@ -273,13 +273,13 @@ export const TopBar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="p-1.5 rounded-[7px] border border-[#D8D1C4] bg-[#F4F1EA] text-[#544E45] hover:text-[#24211D] hover:border-[#C4BBA9] relative"
+          className="p-1.5 rounded-[7px] border border-[#D4DDD4] bg-[#FAFBF9] text-[#46544A] hover:text-[#1B241E] hover:border-[#BCC9BC] relative"
           aria-label="设置"
           title="AI、定时刷新与中国航警设置"
         >
           <Settings className="w-4 h-4" />
           {status && !status.has_key && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#A66332]" />
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#A36733]" />
           )}
         </button>
       </div>

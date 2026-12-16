@@ -501,7 +501,7 @@ export default function App() {
   const activeNotamCount = notams.filter((n) => !n.is_expired).length
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#E8E3D9]">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#E9EDE9]">
       <TopBar
         activeTab={activeTab}
         layoutPreset={layoutPreset}
@@ -522,7 +522,7 @@ export default function App() {
 
       {/* Compact Viewport Switcher (<1024px) */}
       {activeTab === 'workbench' && isCompact && (
-        <div className="px-2.5 py-1.5 bg-[#ECE7DE] border-b border-[#D8D1C4] flex items-center gap-1 shrink-0">
+        <div className="px-2.5 py-1.5 bg-[#F1F4F1] border-b border-[#D4DDD4] flex items-center gap-1 shrink-0">
           {(
             [
               ['feed', `情报流 (${totalStories})`],
@@ -535,7 +535,7 @@ export default function App() {
               type="button"
               onClick={() => setMobilePane(k)}
               className={`flex-1 py-1 rounded-[7px] text-[13px] font-medium crisp-transition ${
-                mobilePane === k ? 'bg-[#4E5D78] text-white' : 'bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45]'
+                mobilePane === k ? 'bg-[#3B6E52] text-white' : 'bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A]'
               }`}
             >
               {lbl}
@@ -573,9 +573,9 @@ export default function App() {
           {(!isCompact || mobilePane === 'feed') && (
           <main className="flex-1 min-w-0 lg:min-w-[320px] monet-pane flex flex-col overflow-hidden">
             {/* Search & Sort Toolbar */}
-            <div className="px-3 py-1.5 border-b border-[#D8D1C4] bg-[#ECE7DE] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-1.5 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center justify-between gap-2 shrink-0">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#787166]" />
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6C7B70]" />
                 <input
                   type="search"
                   value={searchDraft}
@@ -586,16 +586,16 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-2 text-[13px]">
-                <span className="hidden xl:inline-flex items-center gap-1 text-[#787166]" title="J/K 切条 · E 入稿 · S 收藏 · 1/2/3 布局">
+                <span className="hidden xl:inline-flex items-center gap-1 text-[#6C7B70]" title="J/K 切条 · E 入稿 · S 收藏 · 1/2/3 布局">
                   <Keyboard className="w-3.5 h-3.5" /> J/K · E · S
                 </span>
-                <span className="tabular-nums text-[#544E45] font-medium">{totalStories} 条</span>
-                <div className="flex bg-[#E2DCD0] p-0.5 rounded-[7px]">
+                <span className="tabular-nums text-[#46544A] font-medium">{totalStories} 条</span>
+                <div className="flex bg-[#E1E9E1] p-0.5 rounded-[7px]">
                   <button
                     type="button"
                     onClick={() => setFilters((f) => ({ ...f, sort: 'latest', page: 1 }))}
                     className={`px-2 py-0.5 rounded-[5px] ${
-                      filters.sort === 'latest' ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'
+                      filters.sort === 'latest' ? 'bg-[#FAFBF9] text-[#3B6E52] font-semibold shadow-sm' : 'text-[#46544A]'
                     }`}
                   >
                     最新
@@ -604,7 +604,7 @@ export default function App() {
                     type="button"
                     onClick={() => setFilters((f) => ({ ...f, sort: 'sources', page: 1 }))}
                     className={`px-2 py-0.5 rounded-[5px] ${
-                      filters.sort === 'sources' ? 'bg-[#F4F1EA] text-[#A66332] font-semibold shadow-sm' : 'text-[#544E45]'
+                      filters.sort === 'sources' ? 'bg-[#FAFBF9] text-[#A36733] font-semibold shadow-sm' : 'text-[#46544A]'
                     }`}
                   >
                     多源热
@@ -615,18 +615,18 @@ export default function App() {
 
             {/* Batch Multi-Select Bar */}
             {checkedIds.length > 0 && (
-              <div className="px-3 py-1.5 bg-[#E4E8EE] border-b border-[#C4BBA9] flex items-center justify-between text-[13px] shrink-0">
-                <span className="font-medium text-[#24211D]">
-                  已勾选 <span className="tabular-nums text-[#4E5D78] font-semibold">{checkedIds.length}</span> 条新闻
+              <div className="px-3 py-1.5 bg-[#D5E2D5] border-b border-[#BCC9BC] flex items-center justify-between text-[13px] shrink-0">
+                <span className="font-medium text-[#1B241E]">
+                  已勾选 <span className="tabular-nums text-[#3B6E52] font-semibold">{checkedIds.length}</span> 条新闻
                 </span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setCheckedIds([])} className="text-[#544E45] hover:underline">
+                  <button type="button" onClick={() => setCheckedIds([])} className="text-[#46544A] hover:underline">
                     取消
                   </button>
                   <button
                     type="button"
                     onClick={loadBatchStoriesToStudio}
-                    className="px-2.5 py-1 rounded-[6px] bg-[#4E5D78] text-white font-medium flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-[6px] bg-[#3B6E52] text-white font-medium flex items-center gap-1"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     合并生成航天日报
@@ -636,16 +636,16 @@ export default function App() {
             )}
 
             {/* High-Density News Rows */}
-            <div className="flex-1 overflow-y-auto divide-y divide-[#D8D1C4]">
+            <div className="flex-1 overflow-y-auto divide-y divide-[#D4DDD4]">
               {loadingNews && stories.length === 0 ? (
-                <div className="py-20 text-center text-[13px] text-[#787166]">
-                  <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#4E5D78]" />
+                <div className="py-20 text-center text-[13px] text-[#6C7B70]">
+                  <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#3B6E52]" />
                   加载情报流...
                 </div>
               ) : stories.length === 0 ? (
-                <div className="py-20 text-center text-[13px] text-[#787166] space-y-2">
+                <div className="py-20 text-center text-[13px] text-[#6C7B70] space-y-2">
                   <div>当前筛选条件下暂无新闻</div>
-                  <button type="button" onClick={() => { setSearchDraft(''); setFilters(DEFAULT_FILTERS) }} className="text-[#4E5D78] font-medium hover:underline">
+                  <button type="button" onClick={() => { setSearchDraft(''); setFilters(DEFAULT_FILTERS) }} className="text-[#3B6E52] font-medium hover:underline">
                     重置筛选
                   </button>
                 </div>
@@ -669,10 +669,10 @@ export default function App() {
                       onClick={() => setActiveIdx(idx)}
                       className={`px-3.5 py-2.5 flex gap-3 items-start crisp-transition cursor-pointer border-l-[3px] ${
                         inStudio
-                          ? 'bg-[#E4E8EE]/75 border-l-[#4E5D78]'
+                          ? 'bg-[#D5E2D5]/75 border-l-[#3B6E52]'
                           : isActiveRow
-                          ? 'bg-[#ECE7DE] border-l-[#4E5D78]/60'
-                          : 'border-l-transparent hover:bg-[#ECE7DE]/70'
+                          ? 'bg-[#F1F4F1] border-l-[#3B6E52]/60'
+                          : 'border-l-transparent hover:bg-[#F1F4F1]/70'
                       }`}
                     >
                       {/* Check + Compact 3:2 Thumbnail */}
@@ -680,17 +680,17 @@ export default function App() {
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); toggleCheck(s.story_id) }}
-                          className="mt-0.5 text-[#787166] hover:text-[#4E5D78]"
+                          className="mt-0.5 text-[#6C7B70] hover:text-[#3B6E52]"
                           aria-label="勾选"
                         >
-                          {isChecked ? <CheckSquare className="w-4 h-4 text-[#4E5D78]" /> : <Square className="w-4 h-4" />}
+                          {isChecked ? <CheckSquare className="w-4 h-4 text-[#3B6E52]" /> : <Square className="w-4 h-4" />}
                         </button>
 
                         {s.cover_image && !brokenImgs[s.cover_image] ? (
                           <div
                             onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
                             title="点击打开汇总全文与 400 字短文"
-                            className="relative w-24 sm:w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#E2DCD0] shrink-0 cursor-pointer"
+                            className="relative w-24 sm:w-28 aspect-[3/2] rounded-[7px] overflow-hidden bg-[#E1E9E1] shrink-0 cursor-pointer"
                           >
                             <img
                               src={mediaUrl(s.cover_image)}
@@ -700,7 +700,7 @@ export default function App() {
                               className="w-full h-full object-cover"
                             />
                             {imgCount > 1 && (
-                              <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-[#24211D]/75 text-white text-[12px] tabular-nums leading-none">
+                              <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-[#1B241E]/75 text-white text-[12px] tabular-nums leading-none">
                                 {imgCount}
                               </span>
                             )}
@@ -710,9 +710,9 @@ export default function App() {
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleExtractCardImages(s) }}
                             disabled={extractingId === s.story_id}
-                            className="w-28 aspect-[3/2] rounded-[7px] border border-dashed border-[#C4BBA9] bg-[#ECE7DE] hover:border-[#4E5D78] flex flex-col items-center justify-center gap-0.5 text-[12px] text-[#787166] hover:text-[#4E5D78] shrink-0"
+                            className="w-28 aspect-[3/2] rounded-[7px] border border-dashed border-[#BCC9BC] bg-[#F1F4F1] hover:border-[#3B6E52] flex flex-col items-center justify-center gap-0.5 text-[12px] text-[#6C7B70] hover:text-[#3B6E52] shrink-0"
                           >
-                            {extractingId === s.story_id ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4E5D78]" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                            {extractingId === s.story_id ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#3B6E52]" /> : <ImageIcon className="w-3.5 h-3.5" />}
                             <span>{extractingId === s.story_id ? '抓图' : '抓原文图'}</span>
                           </button>
                         )}
@@ -726,17 +726,17 @@ export default function App() {
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="text-[15px] font-semibold leading-snug text-[#24211D] hover:text-[#4E5D78] inline-flex items-baseline gap-1 min-w-0"
+                            className="text-[15px] font-semibold leading-snug text-[#1B241E] hover:text-[#3B6E52] inline-flex items-baseline gap-1 min-w-0"
                           >
                             <span>{s.title_zh || s.title}</span>
-                            <ExternalLink className="w-3 h-3 text-[#787166] shrink-0" />
+                            <ExternalLink className="w-3 h-3 text-[#6C7B70] shrink-0" />
                           </a>
 
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleBookmark(s.story_id) }}
-                              className={`p-1 rounded-[6px] ${s.is_bookmarked ? 'text-[#A66332] bg-[#F2E7D9]' : 'text-[#787166] hover:bg-[#E2DCD0]'}`}
+                              className={`p-1 rounded-[6px] ${s.is_bookmarked ? 'text-[#A36733] bg-[#F4EBDF]' : 'text-[#6C7B70] hover:bg-[#E1E9E1]'}`}
                               title="收藏 (S)"
                             >
                               <Bookmark className={`w-3.5 h-3.5 ${s.is_bookmarked ? 'fill-current' : ''}`} />
@@ -744,7 +744,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
-                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:border-[#4E5D78] hover:text-[#4E5D78] flex items-center gap-1 crisp-transition"
+                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:border-[#3B6E52] hover:text-[#3B6E52] flex items-center gap-1 crisp-transition"
                               title="查看汇总长文本与 400 字短文本"
                             >
                               <BookOpen className="w-3 h-3" />
@@ -753,7 +753,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); loadSingleStoryToStudio(s) }}
-                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#E4E8EE] text-[#4E5D78] hover:bg-[#4E5D78] hover:text-white flex items-center gap-1 crisp-transition"
+                              className="px-2 py-0.5 rounded-[6px] text-[13px] font-medium bg-[#D5E2D5] text-[#3B6E52] hover:bg-[#3B6E52] hover:text-white flex items-center gap-1 crisp-transition"
                               title="载入创作台 (E)"
                             >
                               <Send className="w-3 h-3" />
@@ -765,17 +765,17 @@ export default function App() {
                         <p
                           onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); setReaderStory(s) }}
                           title="点击阅读汇总长文本与约 400 字缩略短文本"
-                          className="text-[13px] leading-relaxed text-[#544E45] hover:text-[#24211D] line-clamp-2 max-w-[65ch] cursor-pointer"
+                          className="text-[13px] leading-relaxed text-[#46544A] hover:text-[#1B241E] line-clamp-2 max-w-[65ch] cursor-pointer"
                         >
                           {s.summary}
                         </p>
 
-                        <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-[13px] text-[#787166]">
+                        <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap text-[13px] text-[#6C7B70]">
                           <span className="tabular-nums">{s.published_at?.slice(5, 16)}</span>
                           {primarySrc && <span>· {primarySrc}</span>}
-                          {s.source_count > 1 && <span className="tabular-nums font-medium text-[#A66332]">· {s.source_count}源</span>}
+                          {s.source_count > 1 && <span className="tabular-nums font-medium text-[#A36733]">· {s.source_count}源</span>}
                           {s.is_published && (
-                            <span className="inline-flex items-center gap-0.5 font-medium text-[#3A6F5E]">
+                            <span className="inline-flex items-center gap-0.5 font-medium text-[#2F6B4F]">
                               · <CheckCircle2 className="w-3.5 h-3.5" /> 已发B站
                             </span>
                           )}
@@ -787,7 +787,7 @@ export default function App() {
                                   key={t}
                                   type="button"
                                   onClick={(e) => { e.stopPropagation(); setSearchDraft(t) }}
-                                  className="hover:text-[#4E5D78] hover:underline"
+                                  className="hover:text-[#3B6E52] hover:underline"
                                 >
                                   #{t}
                                 </button>
@@ -803,12 +803,12 @@ export default function App() {
             </div>
 
             {totalPages > 1 && (
-              <div className="px-3 py-1.5 border-t border-[#D8D1C4] bg-[#ECE7DE] flex items-center justify-center gap-3 text-[13px] shrink-0">
-                <button type="button" disabled={filters.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#F4F1EA] border border-[#C4BBA9] disabled:opacity-40">
+              <div className="px-3 py-1.5 border-t border-[#D4DDD4] bg-[#F1F4F1] flex items-center justify-center gap-3 text-[13px] shrink-0">
+                <button type="button" disabled={filters.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FAFBF9] border border-[#BCC9BC] disabled:opacity-40">
                   上一页
                 </button>
-                <span className="tabular-nums text-[#544E45]">{filters.page} / {totalPages}</span>
-                <button type="button" disabled={filters.page >= totalPages} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#F4F1EA] border border-[#C4BBA9] disabled:opacity-40">
+                <span className="tabular-nums text-[#46544A]">{filters.page} / {totalPages}</span>
+                <button type="button" disabled={filters.page >= totalPages} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))} className="px-2.5 py-0.5 rounded-[6px] bg-[#FAFBF9] border border-[#BCC9BC] disabled:opacity-40">
                   下一页
                 </button>
               </div>
@@ -949,12 +949,12 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#F4F1EA] border shadow-lg text-[13px] font-medium monet-toast-enter ${
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#FAFBF9] border shadow-lg text-[13px] font-medium monet-toast-enter ${
             toast.type === 'error'
-              ? 'border-[#DFB9C1] text-[#A8465B]'
+              ? 'border-[#E0BBC2] text-[#B24A5C]'
               : toast.type === 'success'
-              ? 'border-[#BDD0C7] text-[#3A6F5E]'
-              : 'border-[#C4BBA9] text-[#24211D]'
+              ? 'border-[#B4CBB4] text-[#2F6B4F]'
+              : 'border-[#BCC9BC] text-[#1B241E]'
           }`}
         >
           {toast.msg}

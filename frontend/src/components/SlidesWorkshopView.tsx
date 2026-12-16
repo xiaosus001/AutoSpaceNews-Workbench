@@ -600,20 +600,20 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const avatarUrl = profile.creator_avatar ? `/api/slides/avatar/${profile.creator_avatar}` : ''
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#E8E3D9] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#E9EDE9] overflow-hidden">
       {/* Top Sub-bar */}
-      <div className="shrink-0 bg-[#F4F1EA] border-b border-[#D8D1C4] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="shrink-0 bg-[#FAFBF9] border-b border-[#D4DDD4] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#24211D]">
-            <Layers className="w-4 h-4 text-[#4E5D78]" />
+          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#1B241E]">
+            <Layers className="w-4 h-4 text-[#3B6E52]" />
             <span>PPT 工坊</span>
           </div>
           {tableTitle && (
-            <span className="text-[12px] text-[#544E45] bg-[#ECE7DE] border border-[#D8D1C4] px-2 py-0.5 rounded-[6px] truncate max-w-[240px]">
+            <span className="text-[12px] text-[#46544A] bg-[#F1F4F1] border border-[#D4DDD4] px-2 py-0.5 rounded-[6px] truncate max-w-[240px]">
               数据源：{tableTitle}（{records.length} 条）
             </span>
           )}
-          <span className="hidden xl:inline text-[11px] text-[#787166]">
+          <span className="hidden xl:inline text-[11px] text-[#6C7B70]">
             只读拉取多维表格 · 1:1 两栏卡片 .pptx · 个人云空间安全导入
           </span>
         </div>
@@ -624,7 +624,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             value={deckTitle}
             onChange={(e) => setDeckTitle(e.target.value)}
             placeholder="输出文件名"
-            className="w-44 px-2.5 py-1 text-[12px] rounded-[7px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D] focus:outline-none focus:border-[#4E5D78]"
+            className="w-44 px-2.5 py-1 text-[12px] rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E] focus:outline-none focus:border-[#3B6E52]"
           />
           <button
             type="button"
@@ -633,7 +633,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               setPresetsInput((profile.section_presets || []).join('，'))
               setShowProfileModal(true)
             }}
-            className="px-2.5 py-1 rounded-[7px] text-[12px] font-medium bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#24211D] hover:border-[#C4BBA9] flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-[7px] text-[12px] font-medium bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] hover:border-[#BCC9BC] flex items-center gap-1.5"
           >
             <Settings2 className="w-3.5 h-3.5" />
             <span>本地模板设置</span>
@@ -642,7 +642,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             type="button"
             disabled={exporting || !slides.length}
             onClick={handleExportPptx}
-            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#24211D] text-white hover:bg-[#3A352E] disabled:opacity-45 flex items-center gap-1.5"
+            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#1B241E] text-white hover:bg-[#2A382F] disabled:opacity-45 flex items-center gap-1.5"
           >
             {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
             <span>下载 .pptx ({slides.length})</span>
@@ -651,7 +651,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             type="button"
             disabled={importingFeishu || !slides.length || !feishu.logged_in}
             onClick={handleImportFeishu}
-            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#4E5D78] text-white hover:bg-[#3D4B63] disabled:opacity-45 flex items-center gap-1.5"
+            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center gap-1.5"
             title="上传/导入到你自己的个人飞书云空间，不触动共享文档"
           >
             {importingFeishu ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CloudUpload className="w-3.5 h-3.5" />}
@@ -662,7 +662,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
       {/* Feishu Import Result Banner */}
       {lastImport && (
-        <div className="shrink-0 bg-[#E2ECE7] border-b border-[#BDD0C7] px-4 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[#2F6353]">
+        <div className="shrink-0 bg-[#D5E2D5] border-b border-[#B4CBB4] px-4 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[#2F6353]">
           <div className="flex items-center gap-2 min-w-0">
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{lastImport.message}</span>
@@ -685,14 +685,14 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       {/* Main 3-Pane Workspace */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 overflow-y-auto lg:overflow-hidden">
         {/* ══ LEFT: Bitable Record Picker (3 cols) ══ */}
-        <section className="lg:col-span-3 min-h-[360px] lg:min-h-0 flex flex-col bg-[#F4F1EA] border border-[#D8D1C4] rounded-[10px] overflow-hidden">
-          <div className="px-3 py-2 border-b border-[#D8D1C4] flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#24211D]">1. 多维表格选稿</span>
+        <section className="lg:col-span-3 min-h-[360px] lg:min-h-0 flex flex-col bg-[#FAFBF9] border border-[#D4DDD4] rounded-[10px] overflow-hidden">
+          <div className="px-3 py-2 border-b border-[#D4DDD4] flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#1B241E]">1. 多维表格选稿</span>
             <button
               type="button"
               onClick={loadRecords}
               disabled={loadingRecords || !feishu.logged_in}
-              className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#24211D] flex items-center gap-1 disabled:opacity-45"
+              className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1 disabled:opacity-45"
             >
               <RefreshCw className={`w-3 h-3 ${loadingRecords ? 'animate-spin' : ''}`} />
               <span>刷新</span>
@@ -701,14 +701,14 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
           {!feishu.logged_in || !feishu.table_url ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
-              <p className="text-[13px] text-[#544E45]">尚未绑定飞书账号或多维表格链接</p>
-              <p className="text-[11px] text-[#787166]">
+              <p className="text-[13px] text-[#46544A]">尚未绑定飞书账号或多维表格链接</p>
+              <p className="text-[11px] text-[#6C7B70]">
                 复用个人 OAuth 只读拉取表格记录与附件图片，不打扰文档拥有者。
               </p>
               <button
                 type="button"
                 onClick={onOpenFeishuModal}
-                className="px-3 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#4E5D78] text-white hover:bg-[#3D4B63]"
+                className="px-3 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840]"
               >
                 去绑定飞书表格
               </button>
@@ -716,15 +716,15 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
           ) : (
             <>
               {/* Filter Controls */}
-              <div className="p-2.5 border-b border-[#D8D1C4] space-y-2 bg-[#ECE7DE]">
+              <div className="p-2.5 border-b border-[#D4DDD4] space-y-2 bg-[#F1F4F1]">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#787166] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#6C7B70] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQ}
                     onChange={(e) => setSearchQ(e.target.value)}
                     placeholder="搜标题 / 摘要 / 机构..."
-                    className="w-full pl-8 pr-2.5 py-1 text-[12px] rounded-[6px] bg-[#F4F1EA] border border-[#D8D1C4] text-[#24211D] focus:outline-none focus:border-[#4E5D78]"
+                    className="w-full pl-8 pr-2.5 py-1 text-[12px] rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[#1B241E] focus:outline-none focus:border-[#3B6E52]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -733,21 +733,21 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
                     title="起始日期"
-                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45]"
+                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A]"
                   />
                   <input
                     type="date"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
                     title="结束日期"
-                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45]"
+                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
                     value={catFilter}
                     onChange={(e) => setCatFilter(e.target.value)}
-                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45]"
+                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A]"
                   >
                     <option value="">全部分类</option>
                     {categoryOptions.map((c) => (
@@ -759,7 +759,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   <select
                     value={authorFilter}
                     onChange={(e) => setAuthorFilter(e.target.value)}
-                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45]"
+                    className="px-2 py-1 text-[11px] rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A]"
                   >
                     <option value="">全部录入人</option>
                     {authorOptions.map((a) => (
@@ -769,32 +769,32 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#787166]">
+                <div className="flex items-center justify-between text-[11px] text-[#6C7B70]">
                   <button
                     type="button"
                     onClick={toggleSelectAllFiltered}
-                    className="inline-flex items-center gap-1 hover:text-[#24211D]"
+                    className="inline-flex items-center gap-1 hover:text-[#1B241E]"
                   >
                     {filteredRecords.length > 0 && filteredRecords.every((r) => selectedIds.has(r.record_id)) ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-[#4E5D78]" />
+                      <CheckSquare className="w-3.5 h-3.5 text-[#3B6E52]" />
                     ) : (
                       <Square className="w-3.5 h-3.5" />
                     )}
                     <span>全选筛选结果 ({filteredRecords.length})</span>
                   </button>
-                  <span className="tabular-nums font-medium text-[#4E5D78]">已选 {selectedIds.size}</span>
+                  <span className="tabular-nums font-medium text-[#3B6E52]">已选 {selectedIds.size}</span>
                 </div>
               </div>
 
               {/* Records List */}
-              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#E2DCD0]">
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#E1E9E1]">
                 {loadingRecords && !records.length ? (
-                  <div className="p-6 text-center text-[12px] text-[#787166] flex items-center justify-center gap-2">
+                  <div className="p-6 text-center text-[12px] text-[#6C7B70] flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>正在只读拉取多维表格...</span>
                   </div>
                 ) : filteredRecords.length === 0 ? (
-                  <div className="p-6 text-center text-[12px] text-[#787166]">当前筛选条件下无记录</div>
+                  <div className="p-6 text-center text-[12px] text-[#6C7B70]">当前筛选条件下无记录</div>
                 ) : (
                   filteredRecords.map((r) => {
                     const checked = selectedIds.has(r.record_id)
@@ -808,26 +808,26 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                         key={r.record_id}
                         onClick={() => toggleSelect(r.record_id)}
                         className={`px-3 py-2 cursor-pointer flex items-start gap-2 crisp-transition ${
-                          checked ? 'bg-[#E4E8EE]' : 'hover:bg-[#ECE7DE]'
+                          checked ? 'bg-[#D5E2D5]' : 'hover:bg-[#F1F4F1]'
                         }`}
                       >
                         <div className="pt-0.5 shrink-0">
                           {checked ? (
-                            <CheckSquare className="w-4 h-4 text-[#4E5D78]" />
+                            <CheckSquare className="w-4 h-4 text-[#3B6E52]" />
                           ) : (
-                            <Square className="w-4 h-4 text-[#8C8478]" />
+                            <Square className="w-4 h-4 text-[#7E8F82]" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[12px] font-medium text-[#24211D] line-clamp-2 leading-snug">{title}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#787166]">
+                          <div className="text-[12px] font-medium text-[#1B241E] line-clamp-2 leading-snug">{title}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#6C7B70]">
                             {company && (
-                              <span className="px-1.5 py-0.2 rounded bg-[#E2DCD0] text-[#544E45]">{company}</span>
+                              <span className="px-1.5 py-0.2 rounded bg-[#E1E9E1] text-[#46544A]">{company}</span>
                             )}
                             {date && <span className="tabular-nums">{date}</span>}
                             {author && <span>· {author}</span>}
                             {imgs.length > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[#3A6F5E]">
+                              <span className="inline-flex items-center gap-0.5 text-[#2F6B4F]">
                                 <ImageIcon className="w-3 h-3" />
                                 {imgs.length}
                               </span>
@@ -841,22 +841,22 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               </div>
 
               {/* Bottom Generate Action Bar */}
-              <div className="p-2.5 border-t border-[#D8D1C4] bg-[#ECE7DE] space-y-2">
+              <div className="p-2.5 border-t border-[#D4DDD4] bg-[#F1F4F1] space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <label className="flex items-center gap-1 text-[#544E45]">
+                  <label className="flex items-center gap-1 text-[#46544A]">
                     <span>起始页码</span>
                     <input
                       type="number"
                       min={1}
                       value={startPage}
                       onChange={(e) => renumberSlides(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-14 px-1.5 py-0.5 rounded bg-[#F4F1EA] border border-[#D8D1C4] text-center tabular-nums text-[#24211D]"
+                      className="w-14 px-1.5 py-0.5 rounded bg-[#FAFBF9] border border-[#D4DDD4] text-center tabular-nums text-[#1B241E]"
                     />
                   </label>
                   <select
                     value={genMode}
                     onChange={(e) => setGenMode(e.target.value as 'condense' | 'preserve')}
-                    className="px-2 py-0.5 rounded bg-[#F4F1EA] border border-[#D8D1C4] text-[#24211D]"
+                    className="px-2 py-0.5 rounded bg-[#FAFBF9] border border-[#D4DDD4] text-[#1B241E]"
                   >
                     <option value="condense">AI 精炼要点 (120~200字)</option>
                     <option value="preserve">保留原文 + 仅标重点</option>
@@ -867,7 +867,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     type="button"
                     disabled={generating || selectedIds.size === 0}
                     onClick={() => handleGenerateSelected(true)}
-                    className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#4E5D78] text-white hover:bg-[#3D4B63] disabled:opacity-45 flex items-center justify-center gap-1.5"
+                    className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center justify-center gap-1.5"
                   >
                     {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span>AI 生成幻灯片 ({selectedIds.size})</span>
@@ -876,7 +876,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     type="button"
                     disabled={generating || selectedIds.size === 0}
                     onClick={() => handleGenerateSelected(false)}
-                    className="py-1.5 rounded-[7px] text-[11px] font-medium bg-[#F4F1EA] border border-[#D8D1C4] text-[#544E45] hover:text-[#24211D] disabled:opacity-45"
+                    className="py-1.5 rounded-[7px] text-[11px] font-medium bg-[#FAFBF9] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] disabled:opacity-45"
                     title="不调用 AI，0 Token 直接按原文加入队列"
                   >
                     直接加入
@@ -888,13 +888,13 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         </section>
 
         {/* ══ MIDDLE: Queue & Slide Editor (4 cols) ══ */}
-        <section className="lg:col-span-4 min-h-[420px] lg:min-h-0 flex flex-col bg-[#F4F1EA] border border-[#D8D1C4] rounded-[10px] overflow-hidden">
-          <div className="px-3 py-2 border-b border-[#D8D1C4] flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#24211D]">2. 队列与内容精修 ({slides.length})</span>
+        <section className="lg:col-span-4 min-h-[420px] lg:min-h-0 flex flex-col bg-[#FAFBF9] border border-[#D4DDD4] rounded-[10px] overflow-hidden">
+          <div className="px-3 py-2 border-b border-[#D4DDD4] flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#1B241E]">2. 队列与内容精修 ({slides.length})</span>
             <button
               type="button"
               onClick={addBlankSlide}
-              className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#24211D] flex items-center gap-1"
+              className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1"
             >
               <Plus className="w-3 h-3" />
               <span>空白页</span>
@@ -903,7 +903,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
           {/* Slide Queue Strip */}
           {slides.length > 0 && (
-            <div className="px-2.5 py-2 border-b border-[#D8D1C4] bg-[#ECE7DE] flex items-center gap-1.5 overflow-x-auto">
+            <div className="px-2.5 py-2 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center gap-1.5 overflow-x-auto">
               {slides.map((s, idx) => {
                 const isAct = activeSlide?.id === s.id
                 return (
@@ -912,8 +912,8 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     onClick={() => setActiveSlideId(s.id)}
                     className={`shrink-0 flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] cursor-pointer border crisp-transition ${
                       isAct
-                        ? 'bg-[#4E5D78] text-white border-[#4E5D78] font-medium'
-                        : 'bg-[#F4F1EA] text-[#544E45] border-[#D8D1C4] hover:border-[#C4BBA9]'
+                        ? 'bg-[#3B6E52] text-white border-[#3B6E52] font-medium'
+                        : 'bg-[#FAFBF9] text-[#46544A] border-[#D4DDD4] hover:border-[#BCC9BC]'
                     }`}
                   >
                     <span className="tabular-nums opacity-80">#{s.page_num}</span>
@@ -965,7 +965,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
           {/* Active Slide Form */}
           {!activeSlide ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[12px] text-[#787166] gap-2">
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[12px] text-[#6C7B70] gap-2">
               <p>从左侧勾选多维表格记录后，点击「AI 生成幻灯片」</p>
               <p className="text-[11px]">支持随时修改加粗、标红、短评、页码与配图顺序</p>
             </div>
@@ -981,8 +981,8 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       onClick={() => updateActiveSlide({ section_label: preset })}
                       className={`px-2 py-0.5 rounded-[6px] text-[11px] border ${
                         activeSlide.section_label === preset
-                          ? 'bg-[#E4E8EE] border-[#4E5D78] text-[#4E5D78] font-medium'
-                          : 'bg-[#ECE7DE] border-[#D8D1C4] text-[#544E45]'
+                          ? 'bg-[#D5E2D5] border-[#3B6E52] text-[#3B6E52] font-medium'
+                          : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A]'
                       }`}
                     >
                       {preset}
@@ -994,7 +994,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     type="button"
                     disabled={regeneratingId === activeSlide.id}
                     onClick={() => handleRegenerateSingle('condense')}
-                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#4E5D78]"
+                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#3B6E52]"
                     title="AI 精炼为 120~200 字要点并标红"
                   >
                     精炼要点
@@ -1003,7 +1003,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     type="button"
                     disabled={regeneratingId === activeSlide.id}
                     onClick={() => handleRegenerateSingle('preserve')}
-                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#4E5D78]"
+                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#3B6E52]"
                     title="保留原文内容，仅由 AI 标粗与标红"
                   >
                     原文标重点
@@ -1013,87 +1013,87 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
               <div className="grid grid-cols-3 gap-2">
                 <label className="col-span-2 block">
-                  <span className="text-[11px] text-[#787166]">顶部板块名称</span>
+                  <span className="text-[11px] text-[#6C7B70]">顶部板块名称</span>
                   <input
                     type="text"
                     value={activeSlide.section_label}
                     onChange={(e) => updateActiveSlide({ section_label: e.target.value })}
-                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-[#787166]">页码</span>
+                  <span className="text-[11px] text-[#6C7B70]">页码</span>
                   <input
                     type="number"
                     value={activeSlide.page_num}
                     onChange={(e) => updateActiveSlide({ page_num: Number(e.target.value) || 1 })}
-                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D] tabular-nums"
+                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E] tabular-nums"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="text-[11px] text-[#787166]">左卡短标题（蓝字）</span>
+                  <span className="text-[11px] text-[#6C7B70]">左卡短标题（蓝字）</span>
                   <input
                     type="text"
                     value={activeSlide.card_title}
                     onChange={(e) => updateActiveSlide({ card_title: e.target.value })}
-                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-[#787166]">公司 / 机构</span>
+                  <span className="text-[11px] text-[#6C7B70]">公司 / 机构</span>
                   <input
                     type="text"
                     value={activeSlide.company}
                     onChange={(e) => updateActiveSlide({ company: e.target.value })}
-                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <label className="col-span-2 block">
-                  <span className="text-[11px] text-[#787166]">左卡评价 / 一句话短评</span>
+                  <span className="text-[11px] text-[#6C7B70]">左卡评价 / 一句话短评</span>
                   <input
                     type="text"
                     value={activeSlide.commentary}
                     onChange={(e) => updateActiveSlide({ commentary: e.target.value })}
                     placeholder="例：一句犀利点评或看点提示"
-                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                    className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-[#787166]">日期</span>
+                  <span className="text-[11px] text-[#6C7B70]">日期</span>
                   <input
                     type="date"
                     value={activeSlide.date.slice(0, 10)}
                     onChange={(e) => updateActiveSlide({ date: e.target.value })}
-                    className="mt-0.5 w-full px-2 py-1 text-[12px] rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                    className="mt-0.5 w-full px-2 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
               </div>
 
               <label className="block">
-                <span className="text-[11px] text-[#787166]">右栏大标题（黑粗）</span>
+                <span className="text-[11px] text-[#6C7B70]">右栏大标题（黑粗）</span>
                 <input
                   type="text"
                   value={activeSlide.headline}
                   onChange={(e) => updateActiveSlide({ headline: e.target.value })}
-                  className="mt-0.5 w-full px-2.5 py-1 text-[12px] font-medium rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D]"
+                  className="mt-0.5 w-full px-2.5 py-1 text-[12px] font-medium rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                 />
               </label>
 
               {/* Body Markup Editor + Formatting Toolbar */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] text-[#787166]">右栏正文（≥{profile.min_font_pt}pt）</span>
+                  <span className="text-[11px] text-[#6C7B70]">右栏正文（≥{profile.min_font_pt}pt）</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => wrapSelection('**')}
-                      className="px-1.5 py-0.5 rounded bg-[#ECE7DE] border border-[#D8D1C4] text-[11px] text-[#24211D] hover:bg-[#E2DCD0] flex items-center gap-0.5"
+                      className="px-1.5 py-0.5 rounded bg-[#F1F4F1] border border-[#D4DDD4] text-[11px] text-[#1B241E] hover:bg-[#E1E9E1] flex items-center gap-0.5"
                       title="选中文字后点击加粗 (**文字**)"
                     >
                       <Bold className="w-3 h-3" />
@@ -1102,7 +1102,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     <button
                       type="button"
                       onClick={() => wrapSelection('==')}
-                      className="px-1.5 py-0.5 rounded bg-[#ECE7DE] border border-[#D8D1C4] text-[11px] text-[#D93025] hover:bg-[#E2DCD0] flex items-center gap-0.5"
+                      className="px-1.5 py-0.5 rounded bg-[#F1F4F1] border border-[#D4DDD4] text-[11px] text-[#D93025] hover:bg-[#E1E9E1] flex items-center gap-0.5"
                       title="选中文字后点击标红 (==文字==)"
                     >
                       <Highlighter className="w-3 h-3" />
@@ -1111,7 +1111,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     <button
                       type="button"
                       onClick={handleCopyRichBody}
-                      className="px-2 py-0.5 rounded bg-[#E4E8EE] border border-[#C4BBA9] text-[11px] text-[#4E5D78] font-medium hover:bg-[#D7DEE7] flex items-center gap-1"
+                      className="px-2 py-0.5 rounded bg-[#D5E2D5] border border-[#BCC9BC] text-[11px] text-[#3B6E52] font-medium hover:bg-[#C5D8C5] flex items-center gap-1"
                       title="复制带加粗/标红格式的富文本，可直接粘贴到原飞书幻灯片 Layout_01 文本框"
                     >
                       <Copy className="w-3 h-3" />
@@ -1124,20 +1124,20 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   rows={6}
                   value={activeSlide.body_markup}
                   onChange={(e) => updateActiveSlide({ body_markup: e.target.value })}
-                  className="w-full p-2.5 text-[12px] leading-relaxed rounded-[7px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#24211D] focus:outline-none focus:border-[#4E5D78] resize-y"
+                  className="w-full p-2.5 text-[12px] leading-relaxed rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E] focus:outline-none focus:border-[#3B6E52] resize-y"
                 />
               </div>
 
               {/* Images Manager */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] text-[#787166]">
+                  <span className="text-[11px] text-[#6C7B70]">
                     配图（第 1 张放左卡主图，其余放右侧配图区）
                   </span>
                   <button
                     type="button"
                     onClick={() => supplementImgRef.current?.click()}
-                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] hover:text-[#24211D] flex items-center gap-1"
+                    className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1"
                   >
                     <Upload className="w-3 h-3" />
                     <span>补传图片</span>
@@ -1151,7 +1151,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   />
                 </div>
                 {activeSlide.images.length === 0 ? (
-                  <div className="p-3 rounded-[7px] border border-dashed border-[#C4BBA9] text-center text-[11px] text-[#787166]">
+                  <div className="p-3 rounded-[7px] border border-dashed border-[#BCC9BC] text-center text-[11px] text-[#6C7B70]">
                     当前无配图，可点击右上「补传图片」，或留白占位导出后再贴图
                   </div>
                 ) : (
@@ -1159,15 +1159,15 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     {activeSlide.images.map((u, i) => (
                       <div
                         key={`${u}_${i}`}
-                        className="relative group rounded-[6px] overflow-hidden border border-[#D8D1C4] bg-[#ECE7DE] aspect-[4/3]"
+                        className="relative group rounded-[6px] overflow-hidden border border-[#D4DDD4] bg-[#F1F4F1] aspect-[4/3]"
                       >
                         <img src={u} alt="" className="w-full h-full object-cover" />
                         {i === 0 && (
-                          <span className="absolute left-1 top-1 px-1 py-0.2 rounded bg-[#24211D]/80 text-white text-[9px]">
+                          <span className="absolute left-1 top-1 px-1 py-0.2 rounded bg-[#1B241E]/80 text-white text-[9px]">
                             主图
                           </span>
                         )}
-                        <div className="absolute inset-x-0 bottom-0 bg-[#24211D]/75 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 py-1 crisp-transition">
+                        <div className="absolute inset-x-0 bottom-0 bg-[#1B241E]/75 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 py-1 crisp-transition">
                           {i > 0 && (
                             <button
                               type="button"
@@ -1202,21 +1202,21 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         </section>
 
         {/* ══ RIGHT: 16:9 Live WYSIWYG Preview (5 cols) ══ */}
-        <section className="lg:col-span-5 min-h-[360px] lg:min-h-0 flex flex-col bg-[#F4F1EA] border border-[#D8D1C4] rounded-[10px] overflow-hidden">
-          <div className="px-3 py-2 border-b border-[#D8D1C4] flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#24211D]">3. 16:9 版式实时预览</span>
+        <section className="lg:col-span-5 min-h-[360px] lg:min-h-0 flex flex-col bg-[#FAFBF9] border border-[#D4DDD4] rounded-[10px] overflow-hidden">
+          <div className="px-3 py-2 border-b border-[#D4DDD4] flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#1B241E]">3. 16:9 版式实时预览</span>
             {activeSlide && (
-              <span className="text-[11px] text-[#787166] tabular-nums">
+              <span className="text-[11px] text-[#6C7B70] tabular-nums">
                 第 {slides.findIndex((s) => s.id === activeSlide.id) + 1} / {slides.length} 页 · 页码 #{activeSlide.page_num}
               </span>
             )}
           </div>
 
-          <div className="flex-1 min-h-0 p-4 flex flex-col items-center justify-center bg-[#E2DCD0] overflow-y-auto">
+          <div className="flex-1 min-h-0 p-4 flex flex-col items-center justify-center bg-[#E1E9E1] overflow-y-auto">
             {!activeSlide ? (
-              <div className="text-[12px] text-[#787166]">选择或生成幻灯片后，此处将实时渲染 16:9 两栏预览</div>
+              <div className="text-[12px] text-[#6C7B70]">选择或生成幻灯片后，此处将实时渲染 16:9 两栏预览</div>
             ) : (
-              <div className="w-full max-w-[680px] aspect-[16/9] bg-white rounded-[8px] border border-[#C4BBA9] shadow-sm p-[3.2%] flex flex-col overflow-hidden select-none">
+              <div className="w-full max-w-[680px] aspect-[16/9] bg-white rounded-[8px] border border-[#BCC9BC] shadow-sm p-[3.2%] flex flex-col overflow-hidden select-none">
                 {/* Slide Top Header */}
                 <div className="flex items-center justify-between pb-[1.4%] border-b-[1.5px] border-[#1A1D26] shrink-0">
                   <div
@@ -1227,7 +1227,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {profile.creator_name && (
-                      <span className="text-[#544E45]" style={{ fontSize: 'clamp(9px, 0.9vw, 12px)' }}>
+                      <span className="text-[#46544A]" style={{ fontSize: 'clamp(9px, 0.9vw, 12px)' }}>
                         {profile.creator_name}
                       </span>
                     )}
@@ -1235,7 +1235,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       <img
                         src={avatarUrl}
                         alt=""
-                        className="w-5 h-5 rounded-full object-cover border border-[#D8D1C4]"
+                        className="w-5 h-5 rounded-full object-cover border border-[#D4DDD4]"
                       />
                     )}
                   </div>
@@ -1345,7 +1345,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             )}
 
             {/* Helper Tip */}
-            <div className="mt-3 max-w-[680px] w-full text-[11px] text-[#544E45] bg-[#F4F1EA] border border-[#D8D1C4] rounded-[8px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-3 max-w-[680px] w-full text-[11px] text-[#46544A] bg-[#FAFBF9] border border-[#D4DDD4] rounded-[8px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <span>
                 导出 `.pptx` 或导入个人飞书后，可直接 <b>Ctrl+C / Ctrl+V</b> 粘贴到协作幻灯片的空白页；若使用原文档母版，点中间「复制富文本」即可保留加粗与标红。
               </span>
@@ -1357,16 +1357,16 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       {/* Local Profile & Field Mapping Modal */}
       {showProfileModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#24211D]/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1B241E]/40 flex items-center justify-center p-4"
           onClick={() => setShowProfileModal(false)}
         >
           <div
-            className="w-full max-w-xl bg-[#F4F1EA] border border-[#D8D1C4] rounded-[12px] overflow-hidden shadow-lg monet-sheet-enter"
+            className="w-full max-w-xl bg-[#FAFBF9] border border-[#D4DDD4] rounded-[12px] overflow-hidden shadow-lg monet-sheet-enter"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-[#D8D1C4] flex items-center justify-between">
-              <span className="text-[14px] font-semibold text-[#24211D]">本地模板设置（仅存本机，不进入 Git）</span>
-              <button type="button" onClick={() => setShowProfileModal(false)} className="text-[#787166] hover:text-[#24211D]">
+            <div className="px-4 py-3 border-b border-[#D4DDD4] flex items-center justify-between">
+              <span className="text-[14px] font-semibold text-[#1B241E]">本地模板设置（仅存本机，不进入 Git）</span>
+              <button type="button" onClick={() => setShowProfileModal(false)} className="text-[#6C7B70] hover:text-[#1B241E]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1374,31 +1374,31 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               {/* Creator Identity */}
               <div className="grid grid-cols-3 gap-3 items-center">
                 <label className="col-span-2 block">
-                  <span className="text-[#544E45]">右上角制作人昵称</span>
+                  <span className="text-[#46544A]">右上角制作人昵称</span>
                   <input
                     type="text"
                     value={profileDraft.creator_name}
                     onChange={(e) => setProfileDraft({ ...profileDraft, creator_name: e.target.value })}
                     placeholder="填写你的署名（可留空）"
-                    className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#ECE7DE] border border-[#D8D1C4]"
+                    className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
                   />
                 </label>
                 <div>
-                  <span className="text-[#544E45] block mb-1">圆形头像</span>
+                  <span className="text-[#46544A] block mb-1">圆形头像</span>
                   <div className="flex items-center gap-2">
                     {profileDraft.creator_avatar ? (
                       <img
                         src={`/api/slides/avatar/${profileDraft.creator_avatar}`}
                         alt=""
-                        className="w-9 h-9 rounded-full object-cover border border-[#D8D1C4]"
+                        className="w-9 h-9 rounded-full object-cover border border-[#D4DDD4]"
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-full bg-[#E2DCD0] border border-[#D8D1C4]" />
+                      <div className="w-9 h-9 rounded-full bg-[#E1E9E1] border border-[#D4DDD4]" />
                     )}
                     <button
                       type="button"
                       onClick={() => avatarInputRef.current?.click()}
-                      className="px-2.5 py-1 rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4] hover:bg-[#E2DCD0]"
+                      className="px-2.5 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] hover:bg-[#E1E9E1]"
                     >
                       上传
                     </button>
@@ -1415,62 +1415,62 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
               {/* Section Presets */}
               <label className="block">
-                <span className="text-[#544E45]">常用板块标题预设（逗号分隔）</span>
+                <span className="text-[#46544A]">常用板块标题预设（逗号分隔）</span>
                 <input
                   type="text"
                   value={presetsInput}
                   onChange={(e) => setPresetsInput(e.target.value)}
                   placeholder="新闻速览，重点专题，特别关注"
-                  className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#ECE7DE] border border-[#D8D1C4]"
+                  className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
                 />
               </label>
 
               {/* Colors & Font */}
               <div className="grid grid-cols-4 gap-2">
                 <label className="block">
-                  <span className="text-[#544E45] text-[11px]">主题蓝</span>
+                  <span className="text-[#46544A] text-[11px]">主题蓝</span>
                   <input
                     type="color"
                     value={profileDraft.accent_color}
                     onChange={(e) => setProfileDraft({ ...profileDraft, accent_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D8D1C4] cursor-pointer"
+                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[#544E45] text-[11px]">强调红</span>
+                  <span className="text-[#46544A] text-[11px]">强调红</span>
                   <input
                     type="color"
                     value={profileDraft.highlight_color}
                     onChange={(e) => setProfileDraft({ ...profileDraft, highlight_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D8D1C4] cursor-pointer"
+                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[#544E45] text-[11px]">页码浅蓝</span>
+                  <span className="text-[#46544A] text-[11px]">页码浅蓝</span>
                   <input
                     type="color"
                     value={profileDraft.page_num_color}
                     onChange={(e) => setProfileDraft({ ...profileDraft, page_num_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D8D1C4] cursor-pointer"
+                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[#544E45] text-[11px]">最小字号 (pt)</span>
+                  <span className="text-[#46544A] text-[11px]">最小字号 (pt)</span>
                   <input
                     type="number"
                     min={16}
                     max={28}
                     value={profileDraft.min_font_pt}
                     onChange={(e) => setProfileDraft({ ...profileDraft, min_font_pt: Number(e.target.value) || 20 })}
-                    className="mt-1 w-full h-8 px-2 rounded bg-[#ECE7DE] border border-[#D8D1C4] tabular-nums"
+                    className="mt-1 w-full h-8 px-2 rounded bg-[#F1F4F1] border border-[#D4DDD4] tabular-nums"
                   />
                 </label>
               </div>
 
               {/* Dynamic Field Mapping */}
               {fields.length > 0 && (
-                <div className="pt-2 border-t border-[#D8D1C4]">
-                  <div className="text-[12px] font-medium text-[#24211D] mb-2">多维表格列名映射（已自动识别，可微调）</div>
+                <div className="pt-2 border-t border-[#D4DDD4]">
+                  <div className="text-[12px] font-medium text-[#1B241E] mb-2">多维表格列名映射（已自动识别，可微调）</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
@@ -1485,7 +1485,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       ] as [keyof SlideFieldMapping, string][]
                     ).map(([role, label]) => (
                       <label key={role} className="block">
-                        <span className="text-[11px] text-[#787166]">{label}</span>
+                        <span className="text-[11px] text-[#6C7B70]">{label}</span>
                         <select
                           value={profileDraft.field_mapping[role] || ''}
                           onChange={(e) =>
@@ -1494,7 +1494,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                               field_mapping: { ...profileDraft.field_mapping, [role]: e.target.value },
                             })
                           }
-                          className="mt-0.5 w-full px-2 py-1 rounded-[6px] bg-[#ECE7DE] border border-[#D8D1C4]"
+                          className="mt-0.5 w-full px-2 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4]"
                         >
                           <option value="">（未绑定）</option>
                           {fields.map((f) => (
@@ -1509,11 +1509,11 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 </div>
               )}
             </div>
-            <div className="px-4 py-3 border-t border-[#D8D1C4] flex justify-end gap-2 bg-[#ECE7DE]">
+            <div className="px-4 py-3 border-t border-[#D4DDD4] flex justify-end gap-2 bg-[#F1F4F1]">
               <button
                 type="button"
                 onClick={() => setShowProfileModal(false)}
-                className="px-3 py-1.5 rounded-[7px] text-[12px] border border-[#D8D1C4] bg-[#F4F1EA] text-[#544E45]"
+                className="px-3 py-1.5 rounded-[7px] text-[12px] border border-[#D4DDD4] bg-[#FAFBF9] text-[#46544A]"
               >
                 取消
               </button>
@@ -1521,7 +1521,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 type="button"
                 disabled={savingProfile}
                 onClick={handleSaveProfile}
-                className="px-4 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#4E5D78] text-white hover:bg-[#3D4B63] disabled:opacity-50"
+                className="px-4 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-50"
               >
                 {savingProfile ? '保存中...' : '保存本地配置'}
               </button>

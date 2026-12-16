@@ -69,10 +69,10 @@ IN AREA BOUNDED BY
 17-50.0N 114-50.0E, 17-50.0N 113-20.0E.`
 
 const HAZARD_COLORS: Record<string, string> = {
-  rocket: '#A66332',
-  debris: '#A8465B',
-  splashdown: '#4E5D78',
-  airspace: '#6B5D7A',
+  rocket: '#A36733',
+  debris: '#B24A5C',
+  splashdown: '#3B6E52',
+  airspace: '#556B63',
 }
 
 function escapeHtml(raw: string): string {
@@ -179,11 +179,11 @@ export const NotamMapView: React.FC<Props> = ({
         radius: 5.5,
         color: '#ffffff',
         weight: 2,
-        fillColor: '#4E5D78',
+        fillColor: '#3B6E52',
         fillOpacity: 0.92,
       })
         .bindPopup(
-          `<div style="font-size:13px"><strong>${escapeHtml(site.name)}</strong><div style="color:#787166">${escapeHtml(site.country)} · ${site.lat.toFixed(3)}, ${site.lon.toFixed(3)}</div></div>`
+          `<div style="font-size:13px"><strong>${escapeHtml(site.name)}</strong><div style="color:#6C7B70">${escapeHtml(site.country)} · ${site.lat.toFixed(3)}, ${site.lon.toFixed(3)}</div></div>`
         )
         .addTo(group)
     })
@@ -193,10 +193,10 @@ export const NotamMapView: React.FC<Props> = ({
       if (ln.lat == null || ln.lon == null) return
       L.circleMarker([ln.lat, ln.lon], {
         radius: 9,
-        color: '#3A6F5E',
+        color: '#2F6B4F',
         weight: 1.5,
         dashArray: '3 3',
-        fillColor: '#3A6F5E',
+        fillColor: '#2F6B4F',
         fillOpacity: 0.14,
       })
         .bindTooltip(`即将发射：${ln.name}`)
@@ -206,7 +206,7 @@ export const NotamMapView: React.FC<Props> = ({
     // 3. Live Space Stations (CSS Tiangong + ISS)
     if (showStations) {
       stations.forEach((st) => {
-        const color = st.norad_id === 48274 ? '#3A6F5E' : '#6B5D7A'
+        const color = st.norad_id === 48274 ? '#2F6B4F' : '#556B63'
         // Split track at antimeridian jumps
         let seg: [number, number][] = []
         for (const pt of st.track || []) {
@@ -233,12 +233,12 @@ export const NotamMapView: React.FC<Props> = ({
 
     // 4. Active NOTAM / NOTMAR Polygons + Pulsing Beacons + Dashed Launch Trajectory Line
     notams.forEach((n) => {
-      const color = HAZARD_COLORS[n.hazard_type] || '#A66332'
+      const color = HAZARD_COLORS[n.hazard_type] || '#A36733'
       const isSelected = selectedNotam?.id === n.id
       ;(n.polygons || []).forEach((poly) => {
         if (!poly || poly.length < 3) return
         const layer = L.polygon(poly as L.LatLngExpression[], {
-          color: isSelected ? '#24211D' : color,
+          color: isSelected ? '#1B241E' : color,
           weight: isSelected ? 3 : 2.2,
           fillColor: color,
           fillOpacity: isSelected ? 0.42 : 0.28,
@@ -246,9 +246,9 @@ export const NotamMapView: React.FC<Props> = ({
         layer.bindPopup(
           `<div style="font-size:13px;max-width:290px;line-height:1.5">
             <div style="font-weight:600;color:${color}">${escapeHtml(n.title)}</div>
-            ${n.valid_from ? `<div style="margin-top:4px;color:#544E45">窗口：${escapeHtml(n.valid_from)} ~ ${escapeHtml(n.valid_to)}</div>` : ''}
-            ${n.nearest_site ? `<div style="margin-top:2px;color:#4E5D78">邻近发射场：${escapeHtml(n.nearest_site)}</div>` : ''}
-            <div style="margin-top:6px;font-size:12px;color:#787166;white-space:pre-wrap;max-height:96px;overflow:auto">${escapeHtml((n.raw_text || '').slice(0, 260))}</div>
+            ${n.valid_from ? `<div style="margin-top:4px;color:#46544A">窗口：${escapeHtml(n.valid_from)} ~ ${escapeHtml(n.valid_to)}</div>` : ''}
+            ${n.nearest_site ? `<div style="margin-top:2px;color:#3B6E52">邻近发射场：${escapeHtml(n.nearest_site)}</div>` : ''}
+            <div style="margin-top:6px;font-size:12px;color:#6C7B70;white-space:pre-wrap;max-height:96px;overflow:auto">${escapeHtml((n.raw_text || '').slice(0, 260))}</div>
           </div>`
         )
         layer.on('click', () => setSelectedNotam(n))
@@ -374,13 +374,13 @@ export const NotamMapView: React.FC<Props> = ({
     <div className="flex-1 flex flex-col lg:flex-row overflow-hidden p-2.5 gap-2.5">
       {/* Left NOTAM Panel */}
       <aside className="w-full lg:w-80 xl:w-96 max-h-[38vh] lg:max-h-none shrink-0 monet-pane flex flex-col overflow-hidden">
-        <div className="p-2.5 border-b border-[#D8D1C4] bg-[#ECE7DE] flex items-center justify-between gap-2">
-          <div className="flex bg-[#E2DCD0] p-0.5 rounded-[7px]">
+        <div className="p-2.5 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center justify-between gap-2">
+          <div className="flex bg-[#E1E9E1] p-0.5 rounded-[7px]">
             <button
               type="button"
               onClick={() => setPanelTab('list')}
               className={`px-2.5 py-1 rounded-[5px] text-[13px] ${
-                panelTab === 'list' ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'
+                panelTab === 'list' ? 'bg-[#FAFBF9] text-[#3B6E52] font-semibold shadow-sm' : 'text-[#46544A]'
               }`}
             >
               生效 ({activeNotams.length}){expiredNotams.length > 0 ? ` · 过期 ${expiredNotams.length}` : ''}
@@ -389,7 +389,7 @@ export const NotamMapView: React.FC<Props> = ({
               type="button"
               onClick={() => setPanelTab('parse')}
               className={`px-2.5 py-1 rounded-[5px] text-[13px] flex items-center gap-1 ${
-                panelTab === 'parse' ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'
+                panelTab === 'parse' ? 'bg-[#FAFBF9] text-[#3B6E52] font-semibold shadow-sm' : 'text-[#46544A]'
               }`}
             >
               <PlusCircle className="w-3.5 h-3.5" />
@@ -400,7 +400,7 @@ export const NotamMapView: React.FC<Props> = ({
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#F4F1EA] border border-[#C4BBA9] text-[#544E45] hover:text-[#24211D] flex items-center gap-1"
+            className="px-2.5 py-1 rounded-[7px] text-[13px] font-medium bg-[#FAFBF9] border border-[#BCC9BC] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             同步
@@ -408,14 +408,14 @@ export const NotamMapView: React.FC<Props> = ({
         </div>
 
         {/* China 9-FIR Autorouter Hint Banner */}
-        <div className="px-3 py-2 border-b border-[#D8D1C4] bg-[#F2E7D9]/60 flex items-center justify-between gap-2 text-[13px]">
-          <span className={hasChinaFirAuth ? 'text-[#3A6F5E] font-medium' : 'text-[#A66332]'}>
+        <div className="px-3 py-2 border-b border-[#D4DDD4] bg-[#F4EBDF]/60 flex items-center justify-between gap-2 text-[13px]">
+          <span className={hasChinaFirAuth ? 'text-[#2F6B4F] font-medium' : 'text-[#A36733]'}>
             {hasChinaFirAuth ? '中国 9 大 FIR 自动抓取已启用' : '中国 FIR 航警：可填免费 Autorouter 账号解锁'}
           </span>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="text-[#4E5D78] font-medium hover:underline flex items-center gap-1 shrink-0"
+            className="text-[#3B6E52] font-medium hover:underline flex items-center gap-1 shrink-0"
           >
             <Settings className="w-3.5 h-3.5" />
             配置
@@ -423,16 +423,16 @@ export const NotamMapView: React.FC<Props> = ({
         </div>
 
         {panelTab === 'list' ? (
-          <div className="flex-1 overflow-y-auto divide-y divide-[#D8D1C4]">
+          <div className="flex-1 overflow-y-auto divide-y divide-[#D4DDD4]">
             {notams.length === 0 ? (
-              <div className="text-[13px] text-[#787166] text-center py-14 px-5 space-y-3">
+              <div className="text-[13px] text-[#6C7B70] text-center py-14 px-5 space-y-3">
                 <Globe2 className="w-8 h-8 mx-auto opacity-45" />
                 <div>暂无生效航警落区</div>
                 <div className="flex justify-center gap-2">
-                  <button type="button" onClick={handleRefresh} className="px-3 py-1.5 rounded-[7px] bg-[#4E5D78] text-white font-medium">
+                  <button type="button" onClick={handleRefresh} className="px-3 py-1.5 rounded-[7px] bg-[#3B6E52] text-white font-medium">
                     同步官方航警
                   </button>
-                  <button type="button" onClick={() => setPanelTab('parse')} className="px-3 py-1.5 rounded-[7px] bg-[#F4F1EA] border border-[#C4BBA9] text-[#544E45]">
+                  <button type="button" onClick={() => setPanelTab('parse')} className="px-3 py-1.5 rounded-[7px] bg-[#FAFBF9] border border-[#BCC9BC] text-[#46544A]">
                     粘贴航警示例
                   </button>
                 </div>
@@ -453,14 +453,14 @@ export const NotamMapView: React.FC<Props> = ({
                     key={n.id}
                     onClick={() => focusNotam(n)}
                     className={`px-3.5 py-3 cursor-pointer crisp-transition space-y-1 ${
-                      active ? 'bg-[#E4E8EE]' : 'hover:bg-[#ECE7DE]'
+                      active ? 'bg-[#D5E2D5]' : 'hover:bg-[#F1F4F1]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="text-[14px] font-semibold text-[#24211D] leading-snug flex items-center gap-1.5 flex-wrap">
+                      <div className="text-[14px] font-semibold text-[#1B241E] leading-snug flex items-center gap-1.5 flex-wrap">
                         <span>{n.title}</span>
                         {n.is_expired && (
-                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#E2DCD0] text-[#787166]">
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#E1E9E1] text-[#6C7B70]">
                             已过期
                           </span>
                         )}
@@ -468,18 +468,18 @@ export const NotamMapView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={(e) => handleDelete(n.id, e)}
-                        className="p-1 text-[#787166] hover:text-[#A8465B] shrink-0"
+                        className="p-1 text-[#6C7B70] hover:text-[#B24A5C] shrink-0"
                         aria-label="删除"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="text-[13px] text-[#544E45] tabular-nums">
+                    <div className="text-[13px] text-[#46544A] tabular-nums">
                       {srcLabel} · {n.polygons.length} 落区
                       {n.nearest_site ? ` · ${n.nearest_site}` : ''}
                     </div>
                     {n.valid_from && (
-                      <div className="text-[13px] text-[#787166] tabular-nums">
+                      <div className="text-[13px] text-[#6C7B70] tabular-nums">
                         {n.valid_from} {n.valid_to ? `→ ${n.valid_to}` : ''}
                       </div>
                     )}
@@ -490,7 +490,7 @@ export const NotamMapView: React.FC<Props> = ({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-[13px]">
-            <p className="text-[#544E45] leading-relaxed">
+            <p className="text-[#46544A] leading-relaxed">
               支持一次粘贴<strong>单条或多条</strong>中国民航 NOTAM（N281500E1082000）、NGA 海警（19-10N 113-20E）或十进制度，自动绘出落区并拉出最近发射场估计弹道虚线。
             </p>
             <button
@@ -499,7 +499,7 @@ export const NotamMapView: React.FC<Props> = ({
                 setCustomTitle('中国火箭落区双区示例')
                 setRawText(SAMPLE_MULTI_NOTAM)
               }}
-              className="px-2.5 py-1.5 rounded-[7px] bg-[#E4E8EE] text-[#4E5D78] font-medium hover:bg-[#4E5D78] hover:text-white crisp-transition"
+              className="px-2.5 py-1.5 rounded-[7px] bg-[#D5E2D5] text-[#3B6E52] font-medium hover:bg-[#3B6E52] hover:text-white crisp-transition"
             >
               填入「西昌 + 文昌南海」双落区示例
             </button>
@@ -521,7 +521,7 @@ export const NotamMapView: React.FC<Props> = ({
               type="button"
               onClick={handleParse}
               disabled={parsing}
-              className="w-full py-2 rounded-[8px] text-[14px] font-semibold bg-[#4E5D78] hover:bg-[#3D4B63] text-white disabled:opacity-50"
+              className="w-full py-2 rounded-[8px] text-[14px] font-semibold bg-[#3B6E52] hover:bg-[#2D5840] text-white disabled:opacity-50"
             >
               {parsing ? '解析中...' : '解析并绘上地图'}
             </button>
@@ -531,12 +531,12 @@ export const NotamMapView: React.FC<Props> = ({
 
       {/* Right Full Interactive Map */}
       <div className="flex-1 monet-pane flex flex-col overflow-hidden">
-        <div className="px-3 py-2 border-b border-[#D8D1C4] bg-[#ECE7DE] flex items-center justify-between gap-2 flex-wrap">
+        <div className="px-3 py-2 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1 flex-wrap">
             <button
               type="button"
               onClick={fitAllActiveNotams}
-              className="px-2.5 py-1 rounded-[7px] text-[13px] font-semibold bg-[#F2E7D9] text-[#A66332] hover:bg-[#A66332] hover:text-white flex items-center gap-1 crisp-transition"
+              className="px-2.5 py-1 rounded-[7px] text-[13px] font-semibold bg-[#F4EBDF] text-[#A36733] hover:bg-[#A36733] hover:text-white flex items-center gap-1 crisp-transition"
             >
               <Crosshair className="w-3.5 h-3.5" />
               聚焦全部航警 ({notams.length})
@@ -546,7 +546,7 @@ export const NotamMapView: React.FC<Props> = ({
                 key={rg.label}
                 type="button"
                 onClick={() => mapRef.current?.flyTo(rg.center, rg.zoom)}
-                className="px-2 py-1 rounded-[6px] text-[13px] text-[#544E45] hover:bg-[#E4E8EE] hover:text-[#4E5D78]"
+                className="px-2 py-1 rounded-[6px] text-[13px] text-[#46544A] hover:bg-[#D5E2D5] hover:text-[#3B6E52]"
               >
                 {rg.label}
               </button>
@@ -559,23 +559,23 @@ export const NotamMapView: React.FC<Props> = ({
               onClick={() => setShowStations((v) => !v)}
               className={`px-2.5 py-1 rounded-[7px] text-[13px] flex items-center gap-1 border ${
                 showStations
-                  ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E] font-medium'
-                  : 'bg-[#F4F1EA] border-[#D8D1C4] text-[#787166]'
+                  ? 'bg-[#D5E2D5] border-[#B4CBB4] text-[#2F6B4F] font-medium'
+                  : 'bg-[#FAFBF9] border-[#D4DDD4] text-[#6C7B70]'
               }`}
             >
               <Orbit className="w-3.5 h-3.5" />
               天宫/ISS
             </button>
 
-            <div className="flex items-center gap-0.5 bg-[#E2DCD0] p-0.5 rounded-[7px]">
-              <Layers className="w-3.5 h-3.5 ml-1.5 text-[#787166]" />
+            <div className="flex items-center gap-0.5 bg-[#E1E9E1] p-0.5 rounded-[7px]">
+              <Layers className="w-3.5 h-3.5 ml-1.5 text-[#6C7B70]" />
               {(['voyager', 'light', 'satellite'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => setBaseLayer(k)}
                   className={`px-2 py-0.5 rounded-[5px] text-[13px] ${
-                    baseLayer === k ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'
+                    baseLayer === k ? 'bg-[#FAFBF9] text-[#3B6E52] font-semibold shadow-sm' : 'text-[#46544A]'
                   }`}
                 >
                   {TILE_LAYERS[k].name}
@@ -587,7 +587,7 @@ export const NotamMapView: React.FC<Props> = ({
               type="button"
               onClick={handleCaptureToStudio}
               disabled={capturing}
-              className="px-3 py-1 rounded-[7px] text-[13px] font-semibold bg-[#4E5D78] hover:bg-[#3D4B63] text-white disabled:opacity-50 flex items-center gap-1.5"
+              className="px-3 py-1 rounded-[7px] text-[13px] font-semibold bg-[#3B6E52] hover:bg-[#2D5840] text-white disabled:opacity-50 flex items-center gap-1.5"
             >
               {capturing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
               截图加入创作台
@@ -597,14 +597,14 @@ export const NotamMapView: React.FC<Props> = ({
 
         <div ref={mapStageRef} className="flex-1 relative">
           <div ref={mapElRef} className="w-full h-full" />
-          <div className="pointer-events-none absolute bottom-3 left-3 z-[400] px-3 py-2 rounded-[10px] bg-[#F4F1EA]/95 border border-[#C4BBA9] text-[13px] text-[#24211D] shadow-sm space-y-1">
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[400] px-3 py-2 rounded-[10px] bg-[#FAFBF9]/95 border border-[#BCC9BC] text-[13px] text-[#1B241E] shadow-sm space-y-1">
             <div className="font-semibold">航天航警与落区态势</div>
-            {selectedNotam && <div className="text-[#4E5D78] font-medium max-w-xs truncate">{selectedNotam.title}</div>}
-            <div className="flex items-center gap-3 text-[13px] text-[#544E45]">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#A66332]" />火箭落区</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#A8465B]" />残骸区</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#4E5D78]" />发射场</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#3A6F5E]" />天宫/ISS</span>
+            {selectedNotam && <div className="text-[#3B6E52] font-medium max-w-xs truncate">{selectedNotam.title}</div>}
+            <div className="flex items-center gap-3 text-[13px] text-[#46544A]">
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#A36733]" />火箭落区</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#B24A5C]" />残骸区</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#3B6E52]" />发射场</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#2F6B4F]" />天宫/ISS</span>
             </div>
           </div>
         </div>

@@ -30,9 +30,9 @@ const NativeModal: React.FC<{
         if (e.target === ref.current) onClose()
       }}
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#D8D1C4]">
-        <h1 className="text-[15px] font-semibold text-[#24211D]">{title}</h1>
-        <button type="button" onClick={onClose} aria-label="关闭弹窗" className="p-1 rounded-[6px] text-[#787166] hover:bg-[#E2DCD0]">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#D4DDD4]">
+        <h1 className="text-[15px] font-semibold text-[#1B241E]">{title}</h1>
+        <button type="button" onClick={onClose} aria-label="关闭弹窗" className="p-1 rounded-[6px] text-[#6C7B70] hover:bg-[#E1E9E1]">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -120,50 +120,50 @@ export const BiliAuthModal: React.FC<{
     <NativeModal open={open} title="哔哩哔哩账号绑定" onClose={onClose}>
       {account.logged_in ? (
         <div className="space-y-4">
-          <div className="flex items-center gap-3 p-3.5 rounded-[10px] bg-[#E2ECE7] border border-[#BDD0C7]">
-            <CheckCircle2 className="w-5 h-5 text-[#3A6F5E] shrink-0" />
+          <div className="flex items-center gap-3 p-3.5 rounded-[10px] bg-[#D5E2D5] border border-[#B4CBB4]">
+            <CheckCircle2 className="w-5 h-5 text-[#2F6B4F] shrink-0" />
             <div>
-              <div className="text-[14px] font-semibold text-[#24211D]">{account.uname}</div>
-              <div className="text-[13px] text-[#544E45] tabular-nums">UID {account.mid} · Lv{account.level ?? '?'}</div>
+              <div className="text-[14px] font-semibold text-[#1B241E]">{account.uname}</div>
+              <div className="text-[13px] text-[#46544A] tabular-nums">UID {account.mid} · Lv{account.level ?? '?'}</div>
             </div>
           </div>
-          <p className="text-[13px] text-[#544E45]">凭据已通过 Windows DPAPI 加密存储在本地，仅用于本机直连 B站动态接口。</p>
+          <p className="text-[13px] text-[#46544A]">凭据已通过 Windows DPAPI 加密存储在本地，仅用于本机直连 B站动态接口。</p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={handleLogout} className="px-3 py-1.5 rounded-[7px] text-[13px] text-[#A8465B] hover:bg-[#F3E4E7] flex items-center gap-1">
+            <button type="button" onClick={handleLogout} className="px-3 py-1.5 rounded-[7px] text-[13px] text-[#B24A5C] hover:bg-[#F5E6E9] flex items-center gap-1">
               <LogOut className="w-3.5 h-3.5" /> 解绑
             </button>
-            <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#4E5D78] text-white">
+            <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#3B6E52] text-white">
               完成
             </button>
           </div>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex bg-[#E2DCD0] p-0.5 rounded-[8px] text-[13px]">
-            <button type="button" onClick={() => setMode('qr')} className={`flex-1 py-1.5 rounded-[6px] font-medium flex items-center justify-center gap-1.5 ${mode === 'qr' ? 'bg-[#F4F1EA] text-[#4E5D78] shadow-sm' : 'text-[#544E45]'}`}>
+          <div className="flex bg-[#E1E9E1] p-0.5 rounded-[8px] text-[13px]">
+            <button type="button" onClick={() => setMode('qr')} className={`flex-1 py-1.5 rounded-[6px] font-medium flex items-center justify-center gap-1.5 ${mode === 'qr' ? 'bg-[#FAFBF9] text-[#3B6E52] shadow-sm' : 'text-[#46544A]'}`}>
               <QrCode className="w-4 h-4" /> 手机扫码登录
             </button>
-            <button type="button" onClick={() => setMode('cookie')} className={`flex-1 py-1.5 rounded-[6px] font-medium flex items-center justify-center gap-1.5 ${mode === 'cookie' ? 'bg-[#F4F1EA] text-[#4E5D78] shadow-sm' : 'text-[#544E45]'}`}>
+            <button type="button" onClick={() => setMode('cookie')} className={`flex-1 py-1.5 rounded-[6px] font-medium flex items-center justify-center gap-1.5 ${mode === 'cookie' ? 'bg-[#FAFBF9] text-[#3B6E52] shadow-sm' : 'text-[#46544A]'}`}>
               <KeyRound className="w-4 h-4" /> 手动粘贴 Cookie
             </button>
           </div>
 
           {mode === 'qr' ? (
             <div className="flex flex-col items-center gap-3 py-2">
-              <div className="w-48 h-48 rounded-[12px] bg-white p-2 flex items-center justify-center border border-[#D8D1C4]">
-                {loadingQr ? <Loader2 className="w-6 h-6 animate-spin text-[#787166]" /> : qrImg ? <img src={qrImg} alt="B站登录二维码" className="w-full h-full object-contain" /> : null}
+              <div className="w-48 h-48 rounded-[12px] bg-white p-2 flex items-center justify-center border border-[#D4DDD4]">
+                {loadingQr ? <Loader2 className="w-6 h-6 animate-spin text-[#6C7B70]" /> : qrImg ? <img src={qrImg} alt="B站登录二维码" className="w-full h-full object-contain" /> : null}
               </div>
-              <div className="text-[13px] font-medium text-[#4E5D78]">{qrStatus}</div>
-              <button type="button" onClick={loadQr} className="text-[13px] text-[#544E45] hover:text-[#24211D] flex items-center gap-1">
+              <div className="text-[13px] font-medium text-[#3B6E52]">{qrStatus}</div>
+              <button type="button" onClick={loadQr} className="text-[13px] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1">
                 <RefreshCw className="w-3.5 h-3.5" /> 刷新二维码
               </button>
             </div>
           ) : (
             <div className="space-y-3 text-[13px]">
-              <p className="text-[#544E45]">复制浏览器 t.bilibili.com 请求头 Cookie（含 SESSDATA 与 bili_jct）：</p>
+              <p className="text-[#46544A]">复制浏览器 t.bilibili.com 请求头 Cookie（含 SESSDATA 与 bili_jct）：</p>
               <textarea rows={4} value={cookieInput} onChange={(e) => setCookieInput(e.target.value)} placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx" className="w-full rounded-[8px] p-2.5 text-[13px] monet-input" />
               <div className="flex justify-end">
-                <button type="button" onClick={handleCookieSubmit} disabled={submitting} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#4E5D78] text-white disabled:opacity-50">
+                <button type="button" onClick={handleCookieSubmit} disabled={submitting} className="px-4 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#3B6E52] text-white disabled:opacity-50">
                   {submitting ? '验证中...' : '验证并保存'}
                 </button>
               </div>
@@ -252,10 +252,10 @@ export const SettingsModal: React.FC<{
     <NativeModal open={open} title="AI 消耗模式、谷价定时刷新与航警设置" onClose={onClose}>
       <div className="space-y-4 text-[13px]">
         {/* AI Budget Mode & Daily Circuit Breaker */}
-        <div className="p-3.5 rounded-[10px] bg-[#ECE7DE] border border-[#D8D1C4] space-y-2.5">
+        <div className="p-3.5 rounded-[10px] bg-[#F1F4F1] border border-[#D4DDD4] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#24211D]">Token 消耗模式（防止不知情后台耗费）</span>
-            <span className="text-[11px] tabular-nums text-[#544E45]">今日已消费 ¥{todayCost.toFixed(4)}</span>
+            <span className="font-semibold text-[#1B241E]">Token 消耗模式（防止不知情后台耗费）</span>
+            <span className="text-[11px] tabular-nums text-[#46544A]">今日已消费 ¥{todayCost.toFixed(4)}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
@@ -263,12 +263,12 @@ export const SettingsModal: React.FC<{
               onClick={() => setCfg({ ...cfg, ai_budget_mode: 'low_limit' })}
               className={`p-2.5 rounded-[8px] border text-left crisp-transition ${
                 (cfg.ai_budget_mode || 'low_limit') === 'low_limit'
-                  ? 'bg-[#E2ECE7] border-[#3A6F5E] text-[#24211D]'
-                  : 'bg-[#F4F1EA] border-[#D8D1C4] text-[#544E45] hover:border-[#C4BBA9]'
+                  ? 'bg-[#D5E2D5] border-[#2F6B4F] text-[#1B241E]'
+                  : 'bg-[#FAFBF9] border-[#D4DDD4] text-[#46544A] hover:border-[#BCC9BC]'
               }`}
             >
-              <div className="font-semibold text-[12px] text-[#3A6F5E]">低限度消耗（推荐默认）</div>
-              <div className="text-[11px] text-[#544E45] mt-0.5 leading-snug">
+              <div className="font-semibold text-[12px] text-[#2F6B4F]">低限度消耗（推荐默认）</div>
+              <div className="text-[11px] text-[#46544A] mt-0.5 leading-snug">
                 早晚抓取新闻/发射/航警走本地规则（0 Token）；仅手动点「汇总 / 改写 / 填表 / PPT」时按需消耗。
               </div>
             </button>
@@ -277,20 +277,20 @@ export const SettingsModal: React.FC<{
               onClick={() => setCfg({ ...cfg, ai_budget_mode: 'high_auto' })}
               className={`p-2.5 rounded-[8px] border text-left crisp-transition ${
                 cfg.ai_budget_mode === 'high_auto'
-                  ? 'bg-[#E4E8EE] border-[#4E5D78] text-[#24211D]'
-                  : 'bg-[#F4F1EA] border-[#D8D1C4] text-[#544E45] hover:border-[#C4BBA9]'
+                  ? 'bg-[#D5E2D5] border-[#3B6E52] text-[#1B241E]'
+                  : 'bg-[#FAFBF9] border-[#D4DDD4] text-[#46544A] hover:border-[#BCC9BC]'
               }`}
             >
-              <div className="font-semibold text-[12px] text-[#4E5D78]">高限度全自动</div>
-              <div className="text-[11px] text-[#544E45] mt-0.5 leading-snug">
+              <div className="font-semibold text-[12px] text-[#3B6E52]">高限度全自动</div>
+              <div className="text-[11px] text-[#46544A] mt-0.5 leading-snug">
                 后台同步时自动调用 AI 过滤、翻译外媒标题与提炼中文摘要（受下方每日熔断上限保护）。
               </div>
             </button>
           </div>
           <div className="flex items-center justify-between gap-2 pt-1 text-[12px]">
-            <span className="text-[#544E45]">每日费用熔断上限（超额自动降级回低限度，0 为不限）</span>
+            <span className="text-[#46544A]">每日费用熔断上限（超额自动降级回低限度，0 为不限）</span>
             <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[#787166]">¥</span>
+              <span className="text-[#6C7B70]">¥</span>
               <input
                 type="number"
                 min={0}
@@ -300,19 +300,19 @@ export const SettingsModal: React.FC<{
                 onChange={(e) => setCfg({ ...cfg, daily_cost_limit_cny: Math.max(0, Number(e.target.value) || 0) })}
                 className="w-20 px-2 py-1 rounded-[7px] tabular-nums monet-input text-right"
               />
-              <span className="text-[#787166]">/ 天</span>
+              <span className="text-[#6C7B70]">/ 天</span>
             </div>
           </div>
         </div>
 
         {/* Schedule & Off-peak */}
-        <div className="p-3.5 rounded-[10px] bg-[#E2ECE7]/60 border border-[#BDD0C7] space-y-2.5">
+        <div className="p-3.5 rounded-[10px] bg-[#D5E2D5]/60 border border-[#B4CBB4] space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#24211D]">自动刷新计划（DeepSeek 00:30–08:30 谷价半价）</span>
+            <span className="font-semibold text-[#1B241E]">自动刷新计划（DeepSeek 00:30–08:30 谷价半价）</span>
             <button
               type="button"
               onClick={() => setCfg({ ...cfg, schedule_mode: 'daily_twice', daily_times: ['07:30', '00:35'] })}
-              className="text-[#3A6F5E] font-medium hover:underline"
+              className="text-[#2F6B4F] font-medium hover:underline"
             >
               一键设双谷价 (07:30+00:35)
             </button>
@@ -330,7 +330,7 @@ export const SettingsModal: React.FC<{
             {cfg.schedule_mode === 'daily_twice' ? (
               <>
                 <label className="flex items-center gap-1.5">
-                  <span className="text-[#544E45]">早班</span>
+                  <span className="text-[#46544A]">早班</span>
                   <input
                     type="time"
                     value={time0}
@@ -339,7 +339,7 @@ export const SettingsModal: React.FC<{
                   />
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <span className="text-[#544E45]">晚班</span>
+                  <span className="text-[#46544A]">晚班</span>
                   <input
                     type="time"
                     value={time1}
@@ -350,7 +350,7 @@ export const SettingsModal: React.FC<{
               </>
             ) : (
               <label className="flex items-center gap-1.5">
-                <span className="text-[#544E45]">每</span>
+                <span className="text-[#46544A]">每</span>
                 <input
                   type="number"
                   min={15}
@@ -367,61 +367,61 @@ export const SettingsModal: React.FC<{
 
         {/* Token Saver Toggles */}
         <div className="space-y-2">
-          <label className="flex items-center gap-2 cursor-pointer text-[#24211D]">
-            <input type="checkbox" checked={cfg.token_saver} onChange={(e) => setCfg({ ...cfg, token_saver: e.target.checked })} className="accent-[#4E5D78] w-4 h-4" />
+          <label className="flex items-center gap-2 cursor-pointer text-[#1B241E]">
+            <input type="checkbox" checked={cfg.token_saver} onChange={(e) => setCfg({ ...cfg, token_saver: e.target.checked })} className="accent-[#3B6E52] w-4 h-4" />
             <span><strong>极致省 Token 模式</strong>（通用媒体本地快筛 + 省略无关输出 + KV 缓存，省 70%+）</span>
           </label>
-          <label className="flex items-center gap-2 cursor-pointer text-[#24211D]">
-            <input type="checkbox" checked={cfg.zh_direct_pass} onChange={(e) => setCfg({ ...cfg, zh_direct_pass: e.target.checked })} className="accent-[#4E5D78] w-4 h-4" />
+          <label className="flex items-center gap-2 cursor-pointer text-[#1B241E]">
+            <input type="checkbox" checked={cfg.zh_direct_pass} onChange={(e) => setCfg({ ...cfg, zh_direct_pass: e.target.checked })} className="accent-[#3B6E52] w-4 h-4" />
             <span><strong>中文航天源 0 Token 直通</strong>（中文源直接本地打标签入库，仅改写 B站文案时调 AI）</span>
           </label>
-          <label className="flex items-center gap-2 cursor-pointer text-[#544E45]">
-            <input type="checkbox" checked={cfg.fetch_images} onChange={(e) => setCfg({ ...cfg, fetch_images: e.target.checked })} className="accent-[#4E5D78] w-4 h-4" />
+          <label className="flex items-center gap-2 cursor-pointer text-[#46544A]">
+            <input type="checkbox" checked={cfg.fetch_images} onChange={(e) => setCfg({ ...cfg, fetch_images: e.target.checked })} className="accent-[#3B6E52] w-4 h-4" />
             <span>刷新时自动补抓缺失封面的原文配图</span>
           </label>
         </div>
 
         {/* AI API Settings */}
-        <div className="pt-3 border-t border-[#D8D1C4] space-y-3">
+        <div className="pt-3 border-t border-[#D4DDD4] space-y-3">
           <div className="space-y-1">
-            <label className="font-medium text-[#24211D] block">
-              AI API Key {cfg.has_key && <span className="text-[#3A6F5E] font-normal">（已 DPAPI 加密，留空不变）</span>}
+            <label className="font-medium text-[#1B241E] block">
+              AI API Key {cfg.has_key && <span className="text-[#2F6B4F] font-normal">（已 DPAPI 加密，留空不变）</span>}
             </label>
             <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg.has_key ? '••••••••' : 'sk-...'} className="w-full px-3 py-1.5 rounded-[7px] monet-input" />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">Base URL</label>
+              <label className="font-medium text-[#1B241E] block">Base URL</label>
               <input type="text" value={cfg.base_url} onChange={(e) => setCfg({ ...cfg, base_url: e.target.value })} className="w-full px-2.5 py-1.5 rounded-[7px] monet-input" />
             </div>
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">模型名</label>
+              <label className="font-medium text-[#1B241E] block">模型名</label>
               <input type="text" value={cfg.model} onChange={(e) => setCfg({ ...cfg, model: e.target.value })} className="w-full px-2.5 py-1.5 rounded-[7px] monet-input" />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">并发批数</label>
+              <label className="font-medium text-[#1B241E] block">并发批数</label>
               <input type="number" min={1} max={10} value={cfg.concurrency} onChange={(e) => setCfg({ ...cfg, concurrency: Number(e.target.value) })} className="w-full px-2.5 py-1.5 rounded-[7px] tabular-nums monet-input" />
             </div>
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">保留天数</label>
+              <label className="font-medium text-[#1B241E] block">保留天数</label>
               <input type="number" min={1} max={90} value={cfg.max_days_to_keep} onChange={(e) => setCfg({ ...cfg, max_days_to_keep: Number(e.target.value) })} className="w-full px-2.5 py-1.5 rounded-[7px] tabular-nums monet-input" />
             </div>
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">可选代理</label>
+              <label className="font-medium text-[#1B241E] block">可选代理</label>
               <input type="text" value={cfg.http_proxy} onChange={(e) => setCfg({ ...cfg, http_proxy: e.target.value })} placeholder="http://127.0.0.1:7897" className="w-full px-2.5 py-1.5 rounded-[7px] monet-input" />
             </div>
           </div>
         </div>
 
         {/* China 9-FIR Autorouter Optional Auth */}
-        <div className="pt-3 border-t border-[#D8D1C4] space-y-2">
-          <div className="font-medium text-[#24211D]">
+        <div className="pt-3 border-t border-[#D4DDD4] space-y-2">
+          <div className="font-medium text-[#1B241E]">
             中国 9 大飞行情报区航警（可选：Autorouter.aero 免费账号）
-            {cfg.has_autorouter && <span className="text-[#3A6F5E] font-normal ml-1.5">已绑定</span>}
+            {cfg.has_autorouter && <span className="text-[#2F6B4F] font-normal ml-1.5">已绑定</span>}
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <input type="email" value={arEmail} onChange={(e) => setArEmail(e.target.value)} placeholder="Autorouter 邮箱" className="px-2.5 py-1.5 rounded-[7px] monet-input" />
@@ -429,11 +429,11 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-[#D8D1C4]">
-          <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-[7px] bg-[#ECE7DE] border border-[#C4BBA9] text-[#544E45]">
+        <div className="flex justify-end gap-2 pt-3 border-t border-[#D4DDD4]">
+          <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#BCC9BC] text-[#46544A]">
             取消
           </button>
-          <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-1.5 rounded-[7px] bg-[#4E5D78] hover:bg-[#3D4B63] text-white font-semibold disabled:opacity-50">
+          <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-1.5 rounded-[7px] bg-[#3B6E52] hover:bg-[#2D5840] text-white font-semibold disabled:opacity-50">
             {saving ? '保存中...' : '保存并立即生效'}
           </button>
         </div>
@@ -459,40 +459,40 @@ export const CostsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ o
   return (
     <NativeModal open={open} title="AI Token 用量与谷价费用统计" onClose={onClose}>
       {!data ? (
-        <div className="py-10 text-center text-[13px] text-[#787166]">加载中...</div>
+        <div className="py-10 text-center text-[13px] text-[#6C7B70]">加载中...</div>
       ) : (
         <div className="space-y-4 text-[13px]">
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-[9px] bg-[#ECE7DE] border border-[#D8D1C4]">
-              <div className="text-[#787166]">累计费用</div>
-              <div className="text-[18px] font-semibold tabular-nums text-[#4E5D78] mt-0.5">¥{totalCost.toFixed(4)}</div>
-              <div className="text-[12px] text-[#787166] tabular-nums mt-0.5">单次均 ¥{avgCost.toFixed(4)}</div>
+            <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4]">
+              <div className="text-[#6C7B70]">累计费用</div>
+              <div className="text-[18px] font-semibold tabular-nums text-[#3B6E52] mt-0.5">¥{totalCost.toFixed(4)}</div>
+              <div className="text-[12px] text-[#6C7B70] tabular-nums mt-0.5">单次均 ¥{avgCost.toFixed(4)}</div>
             </div>
-            <div className="p-3 rounded-[9px] bg-[#ECE7DE] border border-[#D8D1C4]">
-              <div className="text-[#787166]">总 Tokens</div>
-              <div className="text-[18px] font-semibold tabular-nums text-[#24211D] mt-0.5">
+            <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4]">
+              <div className="text-[#6C7B70]">总 Tokens</div>
+              <div className="text-[18px] font-semibold tabular-nums text-[#1B241E] mt-0.5">
                 {(totalTokens / 1000).toFixed(1)}k
               </div>
-              <div className="text-[12px] text-[#787166] tabular-nums mt-0.5">
+              <div className="text-[12px] text-[#6C7B70] tabular-nums mt-0.5">
                 入 {((tot.input_tokens || 0) / 1000).toFixed(0)}k / 出 {((tot.output_tokens || 0) / 1000).toFixed(0)}k
               </div>
             </div>
-            <div className="p-3 rounded-[9px] bg-[#ECE7DE] border border-[#D8D1C4]">
-              <div className="text-[#787166]">刷新次数</div>
-              <div className="text-[18px] font-semibold tabular-nums text-[#3A6F5E] mt-0.5">{refreshCount}</div>
-              <div className="text-[12px] text-[#787166] tabular-nums mt-0.5">
+            <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4]">
+              <div className="text-[#6C7B70]">刷新次数</div>
+              <div className="text-[18px] font-semibold tabular-nums text-[#2F6B4F] mt-0.5">{refreshCount}</div>
+              <div className="text-[12px] text-[#6C7B70] tabular-nums mt-0.5">
                 最近 {data?.history?.length || 0} 条日志
               </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <div className="font-semibold text-[#24211D]">最近调用记录</div>
-            <div className="max-h-56 overflow-y-auto divide-y divide-[#D8D1C4]">
+            <div className="font-semibold text-[#1B241E]">最近调用记录</div>
+            <div className="max-h-56 overflow-y-auto divide-y divide-[#D4DDD4]">
               {(data.history || []).slice().reverse().slice(0, 15).map((h: any, i: number) => (
                 <div key={i} className="flex items-center justify-between py-2 tabular-nums">
-                  <span className="text-[#544E45] truncate">{h.time || h.timestamp} · {h.operation_type || 'refresh'}</span>
-                  <span className="text-[#24211D] font-medium ml-3 shrink-0">
+                  <span className="text-[#46544A] truncate">{h.time || h.timestamp} · {h.operation_type || 'refresh'}</span>
+                  <span className="text-[#1B241E] font-medium ml-3 shrink-0">
                     {((h.input_tokens || 0) + (h.output_tokens || 0)).toLocaleString()} tok · ¥{Number(h.cost || 0).toFixed(4)}
                   </span>
                 </div>

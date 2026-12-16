@@ -122,47 +122,47 @@ export const FeishuAuthModal: React.FC<Props> = ({
         if (e.target === dlgRef.current) onClose()
       }}
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#D8D1C4] bg-[#ECE7DE]">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#D4DDD4] bg-[#F1F4F1]">
         <div className="flex items-center gap-2">
-          <Table2 className="w-4 h-4 text-[#4E5D78]" />
-          <h1 className="text-[15px] font-semibold text-[#24211D]">飞书多维表格绑定（个人身份）</h1>
+          <Table2 className="w-4 h-4 text-[#3B6E52]" />
+          <h1 className="text-[15px] font-semibold text-[#1B241E]">飞书多维表格绑定（个人身份）</h1>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="关闭弹窗"
-          className="p-1 rounded-[6px] text-[#787166] hover:bg-[#E2DCD0]"
+          className="p-1 rounded-[6px] text-[#6C7B70] hover:bg-[#E1E9E1]"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="p-5 space-y-4 text-[13px] max-h-[80vh] overflow-y-auto bg-[#F4F1EA]">
+      <div className="p-5 space-y-4 text-[13px] max-h-[80vh] overflow-y-auto bg-[#FAFBF9]">
         {status.logged_in ? (
-          <div className="p-3 rounded-[9px] bg-[#E2ECE7] border border-[#BDD0C7] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[#3A6F5E] font-medium">
+          <div className="p-3 rounded-[9px] bg-[#D5E2D5] border border-[#B4CBB4] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[#2F6B4F] font-medium">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>已授权个人飞书：{status.user_name || '个人账号'}</span>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-2.5 py-1 rounded-[6px] text-[12px] bg-[#F4F1EA] border border-[#BDD0C7] text-[#A8465B] hover:bg-[#F3E4E7] flex items-center gap-1"
+              className="px-2.5 py-1 rounded-[6px] text-[12px] bg-[#FAFBF9] border border-[#B4CBB4] text-[#B24A5C] hover:bg-[#F5E6E9] flex items-center gap-1"
             >
               <LogOut className="w-3.5 h-3.5" />
               解绑
             </button>
           </div>
         ) : (
-          <div className="p-3 rounded-[9px] bg-[#ECE7DE] border border-[#D8D1C4] text-[#544E45] leading-relaxed">
-            使用你自己的个人飞书应用授权（<code className="text-[#4E5D78]">user_access_token</code>），仅以本人身份读写你有编辑权限的表格，<strong>不会向文档拥有者发送任何申请或通知</strong>。
+          <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] leading-relaxed">
+            使用你自己的个人飞书应用授权（<code className="text-[#3B6E52]">user_access_token</code>），仅以本人身份读写你有编辑权限的表格，<strong>不会向文档拥有者发送任何申请或通知</strong>。
           </div>
         )}
 
         <div className="space-y-2.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">飞书 App ID</label>
+              <label className="font-medium text-[#1B241E] block">飞书 App ID</label>
               <input
                 type="text"
                 value={appId}
@@ -172,8 +172,8 @@ export const FeishuAuthModal: React.FC<Props> = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="font-medium text-[#24211D] block">
-                飞书 App Secret {status.has_app && <span className="text-[#3A6F5E] font-normal">（已加密保存）</span>}
+              <label className="font-medium text-[#1B241E] block">
+                飞书 App Secret {status.has_app && <span className="text-[#2F6B4F] font-normal">（已加密保存）</span>}
               </label>
               <input
                 type="password"
@@ -186,7 +186,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="font-medium text-[#24211D] block">目标多维表格链接（/wiki/... 或 /base/...）</label>
+            <label className="font-medium text-[#1B241E] block">目标多维表格链接（/wiki/... 或 /base/...）</label>
             <input
               type="url"
               value={tableUrl}
@@ -197,13 +197,13 @@ export const FeishuAuthModal: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#D8D1C4]">
+        <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#D4DDD4]">
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleSaveConfig}
               disabled={saving}
-              className="px-3 py-1.5 rounded-[7px] bg-[#ECE7DE] border border-[#C4BBA9] text-[#544E45] hover:text-[#24211D] font-medium disabled:opacity-50"
+              className="px-3 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#BCC9BC] text-[#46544A] hover:text-[#1B241E] font-medium disabled:opacity-50"
             >
               {saving ? '保存中...' : '保存配置'}
             </button>
@@ -211,7 +211,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
               type="button"
               onClick={handleInspect}
               disabled={inspecting || !status.logged_in}
-              className="px-3 py-1.5 rounded-[7px] bg-[#E4E8EE] text-[#4E5D78] hover:bg-[#4E5D78] hover:text-white font-medium flex items-center gap-1 disabled:opacity-45 crisp-transition"
+              className="px-3 py-1.5 rounded-[7px] bg-[#D5E2D5] text-[#3B6E52] hover:bg-[#3B6E52] hover:text-white font-medium flex items-center gap-1 disabled:opacity-45 crisp-transition"
               title="纯只读测试连通并同步表头单选选项，不会改动表格"
             >
               {inspecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <SearchCheck className="w-3.5 h-3.5" />}
@@ -222,7 +222,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleOAuth}
-            className="px-3.5 py-1.5 rounded-[7px] bg-[#4E5D78] hover:bg-[#3D4B63] text-white font-semibold flex items-center gap-1.5 crisp-transition"
+            className="px-3.5 py-1.5 rounded-[7px] bg-[#3B6E52] hover:bg-[#2D5840] text-white font-semibold flex items-center gap-1.5 crisp-transition"
           >
             <KeyRound className="w-3.5 h-3.5" />
             {status.logged_in ? '重新授权飞书' : '授权个人飞书'}
@@ -234,8 +234,8 @@ export const FeishuAuthModal: React.FC<Props> = ({
           <div
             className={`p-2.5 rounded-[8px] text-[12px] leading-relaxed border ${
               inspectInfo.startsWith('连通成功')
-                ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E]'
-                : 'bg-[#F3E4E7] border-[#DFB9C1] text-[#A8465B]'
+                ? 'bg-[#D5E2D5] border-[#B4CBB4] text-[#2F6B4F]'
+                : 'bg-[#F5E6E9] border-[#E0BBC2] text-[#B24A5C]'
             }`}
           >
             {inspectInfo}
