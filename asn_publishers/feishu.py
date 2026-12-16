@@ -4,6 +4,8 @@ ASN 2.5 - 飞书多维表格发布与读取模块（个人身份 OAuth user_acce
 - 支持 /wiki/{node_token}?table={table_id} 与 /base/{app_token}?table={table_id}
 - 支持只读拉取表头字段与单选选项、上传新闻配图至飞书 Drive、人工确认后写入新记录
 """
+import asyncio
+import json
 import logging
 import os
 import re
@@ -397,4 +399,292 @@ async def write_bitable_record(payload: Dict[str, Any]) -> Dict[str, Any]:
             "record_id": rec.get("record_id", ""),
             "uploaded_images": len(file_tokens),
             "table_url": table_url,
+        }
+
+
+def _normalize_cell_value(val: Any, ftype: int) -> Any:
+    """将飞书多维表格单元格值规范化为前端与 PPT 引擎易用的结构"""
+    if val is None:
+        return ""
+    if ftype == 17:
+        # Attachments
+        out = []
+        if isinstance(val, list):
+            for item in val:
+                if isinstance(item, dict) and item.get("file_token"):
+                    out.append({
+                        "file_token": str(item.get("file_token", "")),
+                        "name": str(item.get("name", "")),
+                        "type": str(item.get("type", "")),
+                        "size": int(item.get("size") or 0),
+                    })
+        return out
+    if ftype == 5:
+        # Date (ms timestamp)
+        if isinstance(val, (int, float)):
+            try:
+                dt = datetime.fromtimestamp(val / 1000.0, tz=timezone(timedelta(hours=8)))
+                return dt.strftime("%Y-%m-%d")
+            except Exception:
+                return ""
+        return str(val).strip()
+    if ftype == 11:
+        # Person list
+        if isinstance(val, list):
+            names = []
+            for p in val:
+                if isinstance(p, dict):
+                    nm = p.get("name") or p.get("en_name") or p.get("id") or ""
+                    if nm:
+                        names.append(str(nm))
+            return ", ".join(names)
+        return str(val).strip()
+    if ftype == 15:
+        # URL object
+        if isinstance(val, dict):
+            return str(val.get("link") or val.get("text") or "").strip()
+        return str(val).strip()
+    if ftype == 4:
+        # Multi-select
+        if isinstance(val, list):
+            return [str(x).strip() for x in val if str(x).strip()]
+        return [str(val).strip()] if str(val).strip() else []
+    if isinstance(val, list):
+        # Rich text segments from bitable
+        parts = []
+        for seg in val:
+            if isinstance(seg, dict):
+                parts.append(str(seg.get("text") or seg.get("name") or seg.get("link") or ""))
+            else:
+                parts.append(str(seg))
+        return "".join(parts).strip()
+    if isinstance(val, dict):
+        return str(val.get("text") or val.get("link") or val.get("name") or "").strip()
+    return str(val).strip()
+
+
+async def list_bitable_records(table_url: str = "", limit: int = 300) -> Dict[str, Any]:
+    """纯只读拉取飞书多维表格表头与记录（动态适配任意表结构，零写操作）"""
+    cred = config.get_feishu_credentials()
+    target_url = (table_url or cred.get("table_url") or "").strip()
+    if not target_url:
+        raise RuntimeError("请先在「绑定飞书」中填写目标多维表格链接")
+
+    limit = max(1, min(int(limit or 300), 500))
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=25.0)) as client:
+        uat = await _ensure_user_token(client)
+        app_token, table_id, title = await _resolve_bitable_target(client, uat, target_url)
+        headers = {"Authorization": f"Bearer {uat}"}
+
+        # Fetch fresh field schema
+        rf = await client.get(
+            f"{_FEISHU_API}/bitable/v1/apps/{app_token}/tables/{table_id}/fields",
+            headers=headers,
+            params={"page_size": 100},
+        )
+        rf.raise_for_status()
+        resf = rf.json()
+        if resf.get("code") != 0:
+            raise RuntimeError(f"读取表头字段失败（code={resf.get('code')}）：{resf.get('msg', '')}")
+
+        fields = []
+        type_map: Dict[str, int] = {}
+        for f in (resf.get("data") or {}).get("items") or []:
+            fname = f.get("field_name", "")
+            ftype = int(f.get("type") or 1)
+            opts = [o.get("name", "") for o in ((f.get("property") or {}).get("options") or []) if o.get("name")]
+            type_map[fname] = ftype
+            fields.append({
+                "field_name": fname,
+                "type": ftype,
+                "is_primary": bool(f.get("is_primary")),
+                "options": opts,
+            })
+        config.save_feishu_credentials({"fields": fields})
+
+        # Paginate records (read-only)
+        records: List[Dict[str, Any]] = []
+        page_token = ""
+        while len(records) < limit:
+            params: Dict[str, Any] = {"page_size": min(100, limit - len(records))}
+            if page_token:
+                params["page_token"] = page_token
+            rr = await client.get(
+                f"{_FEISHU_API}/bitable/v1/apps/{app_token}/tables/{table_id}/records",
+                headers=headers,
+                params=params,
+            )
+            rr.raise_for_status()
+            resr = rr.json()
+            if resr.get("code") != 0:
+                raise RuntimeError(f"读取表格记录失败（code={resr.get('code')}）：{resr.get('msg', '')}")
+            data = resr.get("data") or {}
+            items = data.get("items") or []
+            for item in items:
+                rid = item.get("record_id", "")
+                raw_fields = item.get("fields") or {}
+                norm: Dict[str, Any] = {}
+                for fname, ftype in type_map.items():
+                    if fname in raw_fields:
+                        norm[fname] = _normalize_cell_value(raw_fields.get(fname), ftype)
+                    else:
+                        norm[fname] = [] if ftype in (4, 17) else ""
+                records.append({
+                    "record_id": rid,
+                    "fields": norm,
+                })
+            if not data.get("has_more") or not data.get("page_token"):
+                break
+            page_token = data["page_token"]
+
+    return {
+        "ok": True,
+        "title": title,
+        "app_token": app_token,
+        "table_id": table_id,
+        "fields": fields,
+        "records": records,
+        "total": len(records),
+    }
+
+
+async def download_bitable_media(file_token: str) -> Tuple[str, str]:
+    """下载并本地缓存飞书多维表格附件图片，返回 (local_path, mime)"""
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", file_token or "")
+    if not safe:
+        raise RuntimeError("无效的飞书附件 token")
+
+    cache_dir = os.path.join(config.DATA_DIR, "slide_media")
+    os.makedirs(cache_dir, exist_ok=True)
+    for ext, mime in ((".jpg", "image/jpeg"), (".png", "image/png"), (".webp", "image/webp"), (".gif", "image/gif")):
+        cand = os.path.join(cache_dir, f"{safe}{ext}")
+        if os.path.exists(cand) and os.path.getsize(cand) > 0:
+            return cand, mime
+
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=30.0)) as client:
+        uat = await _ensure_user_token(client)
+        r = await client.get(
+            f"{_FEISHU_API}/drive/v1/medias/{safe}/download",
+            headers={"Authorization": f"Bearer {uat}"},
+            follow_redirects=True,
+        )
+        r.raise_for_status()
+        ct = (r.headers.get("content-type") or "").lower()
+        raw = r.content
+        if not raw:
+            raise RuntimeError("飞书附件内容为空")
+
+    ext = ".jpg"
+    mime = "image/jpeg"
+    if "png" in ct or raw[:8] == b"\x89PNG\r\n\x1a\n":
+        ext, mime = ".png", "image/png"
+    elif "webp" in ct or raw[:4] == b"RIFF":
+        ext, mime = ".webp", "image/webp"
+    elif "gif" in ct or raw[:3] == b"GIF":
+        ext, mime = ".gif", "image/gif"
+
+    out_path = os.path.join(cache_dir, f"{safe}{ext}")
+    with open(out_path, "wb") as f:
+        f.write(raw)
+    return out_path, mime
+
+
+async def upload_or_import_pptx(pptx_path: str, title: str = "") -> Dict[str, Any]:
+    """将本地 .pptx 导入为个人飞书幻灯片；若接口不支持直接转换，自动降级上传到个人云空间根目录"""
+    if not os.path.exists(pptx_path):
+        raise RuntimeError("待导入的 PPTX 文件不存在")
+
+    with open(pptx_path, "rb") as f:
+        raw = f.read()
+    base_title = re.sub(r'[\\/:*?"<>|]+', "_", (title or "NewsSlides").strip())[:60] or "NewsSlides"
+    file_name = base_title if base_title.lower().endswith(".pptx") else f"{base_title}.pptx"
+    mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=60.0)) as client:
+        uat = await _ensure_user_token(client)
+        headers = {"Authorization": f"Bearer {uat}"}
+
+        # Fetch personal Drive root folder token
+        root_token = ""
+        try:
+            rm = await client.get(f"{_FEISHU_API}/drive/explorer/v2/root_folder/meta", headers=headers)
+            if rm.status_code == 200 and rm.json().get("code") == 0:
+                root_token = (rm.json().get("data") or {}).get("token", "")
+        except Exception as e:
+            logger.warning(f"Feishu root folder meta failed: {e}")
+
+        # Attempt 1: Native import_tasks -> slides
+        try:
+            up = await client.post(
+                f"{_FEISHU_API}/drive/v1/medias/upload_all",
+                headers=headers,
+                data={
+                    "file_name": file_name,
+                    "parent_type": "ccm_import_open",
+                    "size": str(len(raw)),
+                    "extra": json.dumps({"obj_type": "slides", "file_extension": "pptx"}),
+                },
+                files={"file": (file_name, raw, mime)},
+            )
+            up_res = up.json() if up.status_code == 200 else {}
+            if up_res.get("code") == 0:
+                ft = (up_res.get("data") or {}).get("file_token", "")
+                if ft:
+                    task_body: Dict[str, Any] = {
+                        "file_extension": "pptx",
+                        "file_token": ft,
+                        "type": "slides",
+                        "file_name": base_title,
+                        "point": {"mount_type": 1, "mount_key": root_token},
+                    }
+                    it = await client.post(f"{_FEISHU_API}/drive/v1/import_tasks", headers=headers, json=task_body)
+                    it_res = it.json() if it.status_code == 200 else {}
+                    if it_res.get("code") == 0:
+                        ticket = (it_res.get("data") or {}).get("ticket", "")
+                        for _ in range(15):
+                            await asyncio.sleep(1.2)
+                            chk = await client.get(f"{_FEISHU_API}/drive/v1/import_tasks/{ticket}", headers=headers)
+                            chk_res = chk.json() if chk.status_code == 200 else {}
+                            result = (chk_res.get("data") or {}).get("result") or {}
+                            job_status = result.get("job_status")
+                            if job_status == 0 and result.get("token"):
+                                url = result.get("url") or f"https://feishu.cn/slides/{result.get('token')}"
+                                return {
+                                    "ok": True,
+                                    "mode": "slides_imported",
+                                    "token": result.get("token"),
+                                    "url": url,
+                                    "message": "已导入至你的个人飞书云空间并转换为在线飞书幻灯片",
+                                }
+                            if job_status and job_status not in (1, 2):
+                                break
+        except Exception as e:
+            logger.info(f"Feishu slides import_tasks fallback to drive upload: {e}")
+
+        # Attempt 2 (Fallback): Direct upload .pptx to personal Feishu Drive root folder
+        if not root_token:
+            raise RuntimeError("未能获取个人飞书云空间根目录，请确认应用已开启 drive:drive 权限并重新登录")
+
+        up2 = await client.post(
+            f"{_FEISHU_API}/drive/v1/files/upload_all",
+            headers=headers,
+            data={
+                "file_name": file_name,
+                "parent_type": "explorer",
+                "parent_node": root_token,
+                "size": str(len(raw)),
+            },
+            files={"file": (file_name, raw, mime)},
+        )
+        up2.raise_for_status()
+        res2 = up2.json()
+        if res2.get("code") != 0:
+            raise RuntimeError(f"上传至个人飞书云空间失败（code={res2.get('code')}）：{res2.get('msg', '')}")
+        ft2 = (res2.get("data") or {}).get("file_token", "")
+        return {
+            "ok": True,
+            "mode": "drive_pptx",
+            "token": ft2,
+            "url": f"https://feishu.cn/file/{ft2}",
+            "message": "已将 .pptx 上传至你的个人飞书云空间，打开后可点击转为在线幻灯片并复制页面",
         }

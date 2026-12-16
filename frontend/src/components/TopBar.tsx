@@ -6,6 +6,7 @@ import {
   Columns2,
   Columns3,
   FileText,
+  Layers,
   LayoutGrid,
   Map as MapIcon,
   Newspaper,
@@ -68,6 +69,7 @@ export const TopBar: React.FC<Props> = ({
     { id: 'notams', label: '航警全图', icon: <MapIcon className="w-3.5 h-3.5" />, count: notamCount || undefined },
     { id: 'sources', label: '频道与源', icon: <Radio className="w-3.5 h-3.5" /> },
     { id: 'drafts', label: '草稿与发布', icon: <FileText className="w-3.5 h-3.5" />, count: draftCount || undefined },
+    { id: 'slides', label: 'PPT 工坊', icon: <Layers className="w-3.5 h-3.5" /> },
   ]
 
   const presets: { id: LayoutPreset; label: string; icon: React.ReactNode; title: string }[] = [

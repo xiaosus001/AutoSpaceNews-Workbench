@@ -699,6 +699,170 @@ async def api_feishu_write(data: dict):
         return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# 独立 PPT 工坊（从飞书多维表格选稿 → AI 精炼标红 → 1:1 复刻 .pptx / 导入飞书）
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.get("/api/slides/profile")
+async def api_slides_profile_get():
+    import asn_slides
+    return JSONResponse(content={"ok": True, "profile": asn_slides.load_profile()})
+
+
+@app.put("/api/slides/profile")
+async def api_slides_profile_put(data: dict):
+    import asn_slides
+    prof = asn_slides.save_profile(data or {})
+    return JSONResponse(content={"ok": True, "profile": prof})
+
+
+@app.post("/api/slides/avatar")
+async def api_slides_avatar_upload(file: UploadFile = File(...)):
+    import asn_slides
+    try:
+        raw = await file.read()
+        fname = asn_slides.save_avatar_bytes(raw, file.filename or "avatar.png")
+        return JSONResponse(content={
+            "ok": True,
+            "filename": fname,
+            "url": f"/api/slides/avatar/{fname}",
+            "profile": asn_slides.load_profile(),
+        })
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.get("/api/slides/avatar/{filename}")
+async def api_slides_avatar_serve(filename: str):
+    import asn_slides
+    safe = os.path.basename(filename)
+    fpath = os.path.join(asn_slides.SLIDES_AVATAR_DIR, safe)
+    if not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="头像不存在")
+    return FileResponse(fpath, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/api/slides/records")
+async def api_slides_records(table_url: str = "", limit: int = 300):
+    import asn_slides
+    try:
+        res = await feishu_publisher.list_bitable_records(table_url=table_url, limit=limit)
+        prof = asn_slides.load_profile()
+        mapping = asn_slides.infer_field_mapping(res.get("fields") or [], prof.get("field_mapping"))
+        return JSONResponse(content={**res, "field_mapping": mapping, "profile": prof})
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.get("/api/slides/media/{file_token}")
+async def api_slides_media(file_token: str):
+    try:
+        path, mime = await feishu_publisher.download_bitable_media(file_token)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"获取飞书附件失败: {e}")
+
+
+@app.get("/api/slides/local-media/{filename}")
+async def api_slides_local_media(filename: str):
+    import asn_slides
+    safe = os.path.basename(filename)
+    fpath = os.path.join(asn_slides.SLIDES_MEDIA_DIR, safe)
+    if not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="图片不存在")
+    mt = "image/png" if safe.lower().endswith(".png") else "image/jpeg"
+    return FileResponse(fpath, media_type=mt, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.post("/api/slides/image/upload")
+async def api_slides_image_upload(file: UploadFile = File(...)):
+    import asn_slides
+    try:
+        raw = await file.read()
+        url = asn_slides.save_supplement_image(raw)
+        return JSONResponse(content={"ok": True, "url": url})
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.post("/api/slides/generate")
+async def api_slides_generate(data: dict):
+    import asn_slides
+    try:
+        records = data.get("records") or []
+        mapping = data.get("field_mapping") or asn_slides.load_profile().get("field_mapping") or {}
+        mode = data.get("mode", "condense")
+        start_page = int(data.get("start_page") or 1)
+        section_label = (data.get("section_label") or "").strip()
+        res = await asn_slides.generate_slides_from_records(
+            records=records,
+            mapping=mapping,
+            mode=mode,
+            start_page=start_page,
+            section_label=section_label,
+        )
+        return JSONResponse(content=res)
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.post("/api/slides/export")
+async def api_slides_export(data: dict):
+    import asn_slides
+    try:
+        slides_data = data.get("slides") or []
+        deck_title = (data.get("title") or "NewsSlides").strip()
+        res = await asn_slides.build_pptx(slides_data, deck_title=deck_title)
+        return JSONResponse(content={
+            "ok": True,
+            "file_id": res["file_id"],
+            "filename": res["filename"],
+            "slide_count": res["slide_count"],
+            "download_url": res["download_url"],
+        })
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.get("/api/slides/download/{file_id}")
+async def api_slides_download(file_id: str, name: str = "NewsSlides.pptx"):
+    import asn_slides
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", file_id or "")
+    fpath = os.path.join(asn_slides.SLIDES_EXPORT_DIR, f"{safe}.pptx")
+    if not safe or not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="导出文件不存在或已过期")
+    dl_name = os.path.basename(name or f"{safe}.pptx")
+    if not dl_name.lower().endswith(".pptx"):
+        dl_name += ".pptx"
+    return FileResponse(
+        fpath,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename=dl_name,
+    )
+
+
+@app.post("/api/slides/import-feishu")
+async def api_slides_import_feishu(data: dict):
+    import asn_slides
+    try:
+        slides_data = data.get("slides") or []
+        deck_title = (data.get("title") or "NewsSlides").strip()
+        file_id = re.sub(r"[^A-Za-z0-9_-]", "", (data.get("file_id") or "").strip())
+        pptx_path = ""
+        if file_id:
+            cand = os.path.join(asn_slides.SLIDES_EXPORT_DIR, f"{file_id}.pptx")
+            if os.path.exists(cand):
+                pptx_path = cand
+        if not pptx_path:
+            built = await asn_slides.build_pptx(slides_data, deck_title=deck_title)
+            pptx_path = built["path"]
+            file_id = built["file_id"]
+        imported = await feishu_publisher.upload_or_import_pptx(pptx_path, title=deck_title)
+        return JSONResponse(content={**imported, "file_id": file_id})
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
 @app.post("/api/bilibili/publish")
 async def api_bili_publish(data: dict):
     content = (data.get("content") or "").strip()

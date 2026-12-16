@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { api, mediaUrl } from './api'
 import { DraftsView } from './components/DraftsView'
+import { SlidesWorkshopView } from './components/SlidesWorkshopView'
 import { FeishuAuthModal } from './components/FeishuAuthModal'
 import { FilterSidebar } from './components/FilterSidebar'
 import { LaunchesView } from './components/LaunchesView'
@@ -888,6 +889,14 @@ export default function App() {
 
       {activeTab === 'drafts' && (
         <DraftsView drafts={drafts} onReload={loadCoreMeta} onLoadDraft={handleLoadDraft} onToast={showToast} />
+      )}
+
+      {activeTab === 'slides' && (
+        <SlidesWorkshopView
+          feishu={feishu}
+          onOpenFeishuModal={() => setFeishuModalOpen(true)}
+          onToast={showToast}
+        />
       )}
 
       <BiliAuthModal open={biliModalOpen} account={bili} onClose={() => setBiliModalOpen(false)} onUpdated={setBili} onToast={showToast} />

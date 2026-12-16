@@ -8,3 +8,4 @@ pystray==0.19.5
 Pillow>=11.0.0
 python-multipart>=0.0.9
 qrcode>=7.4.2
+python-pptx>=1.0.0

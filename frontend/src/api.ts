@@ -1,6 +1,7 @@
 import type {
   AiConfig,
   BiliAccount,
+  BitableRecord,
   Channel,
   DraftItem,
   FacetsData,
@@ -12,6 +13,9 @@ import type {
   LiveStation,
   NotamItem,
   RsshubPreset,
+  SlideDraft,
+  SlideFieldMapping,
+  SlidesProfile,
   SourceItem,
   Story,
   UpdateStatus,
@@ -221,6 +225,74 @@ export const api = {
     include_author?: boolean
   }) =>
     req<{ ok: boolean; record_id: string; uploaded_images: number; table_url: string }>('/api/feishu/write', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // ── 独立 PPT 工坊 API ──
+  getSlidesProfile: () => req<{ ok: boolean; profile: SlidesProfile }>('/api/slides/profile'),
+  saveSlidesProfile: (profile: Partial<SlidesProfile>) =>
+    req<{ ok: boolean; profile: SlidesProfile }>('/api/slides/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profile),
+    }),
+  uploadSlidesAvatar: async (file: File): Promise<{ ok: boolean; filename: string; url: string; profile: SlidesProfile }> => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const r = await fetch('/api/slides/avatar', { method: 'POST', body: fd })
+    const data = await r.json()
+    if (!r.ok || data?.ok === false) throw new Error(data?.message || data?.detail || '头像上传失败')
+    return data
+  },
+  uploadSlideSupplementImage: async (file: File): Promise<{ ok: boolean; url: string }> => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const r = await fetch('/api/slides/image/upload', { method: 'POST', body: fd })
+    const data = await r.json()
+    if (!r.ok || data?.ok === false) throw new Error(data?.message || data?.detail || '图片上传失败')
+    return data
+  },
+  getSlidesBitableRecords: (limit = 300) =>
+    req<{
+      ok: boolean
+      title: string
+      fields: FeishuField[]
+      records: BitableRecord[]
+      total: number
+      field_mapping: SlideFieldMapping
+      profile: SlidesProfile
+    }>(`/api/slides/records?limit=${limit}`),
+  generateSlidesDrafts: (payload: {
+    records: BitableRecord[]
+    field_mapping: SlideFieldMapping
+    mode: 'condense' | 'preserve'
+    start_page: number
+    section_label?: string
+  }) =>
+    req<{ ok: boolean; slides: SlideDraft[]; used_ai: boolean }>('/api/slides/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  exportSlidesPptx: (payload: { slides: SlideDraft[]; title: string }) =>
+    req<{
+      ok: boolean
+      file_id: string
+      filename: string
+      slide_count: number
+      download_url: string
+    }>('/api/slides/export', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  importSlidesToFeishu: (payload: { slides: SlideDraft[]; title: string; file_id?: string }) =>
+    req<{
+      ok: boolean
+      mode: 'slides_imported' | 'drive_pptx'
+      token: string
+      url: string
+      message: string
+      file_id: string
+    }>('/api/slides/import-feishu', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

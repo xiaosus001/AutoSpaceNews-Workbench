@@ -244,5 +244,59 @@ export interface FilterState {
   page: number
 }
 
-export type ActiveTab = 'workbench' | 'launches' | 'notams' | 'sources' | 'drafts'
+export type ActiveTab = 'workbench' | 'launches' | 'notams' | 'sources' | 'drafts' | 'slides'
 export type LayoutPreset = 'terminal' | 'focus' | 'compose'
+
+export interface SlideFieldMapping {
+  title: string
+  summary: string
+  company: string
+  date: string
+  category: string
+  author: string
+  images: string
+  url: string
+}
+
+export interface SlidesProfile {
+  creator_name: string
+  creator_avatar: string
+  section_presets: string[]
+  default_section: string
+  accent_color: string
+  page_num_color: string
+  highlight_color: string
+  ink_color: string
+  font_family: string
+  min_font_pt: number
+  field_mapping: SlideFieldMapping
+}
+
+export interface BitableAttachment {
+  file_token: string
+  name: string
+  type: string
+  size: number
+}
+
+export interface BitableRecord {
+  record_id: string
+  fields: Record<string, any>
+}
+
+export interface SlideDraft {
+  id: string
+  record_id: string
+  page_num: number
+  section_label: string
+  card_title: string
+  headline: string
+  commentary: string
+  body_markup: string
+  company: string
+  date: string
+  images: string[]
+  mode: 'condense' | 'preserve'
+  raw_summary?: string
+  raw_title?: string
+}
