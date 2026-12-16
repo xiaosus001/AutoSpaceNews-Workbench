@@ -24,6 +24,9 @@
   --rose-soft: #f9ecf0;
   --violet: #7461a8;
   --ease-crisp: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 190ms;
+  --dur-view: 210ms;
 }
 
 html,
@@ -60,16 +63,16 @@ body,
   background: #ffffff;
   border: 1px solid var(--border-strong);
   color: var(--ink);
-  transition: border-color 150ms var(--ease-crisp), box-shadow 150ms var(--ease-crisp);
+  transition: border-color var(--dur-fast) var(--ease-crisp), box-shadow var(--dur-fast) var(--ease-crisp);
 }
 
 .monet-input:focus {
   border-color: var(--iris);
-  box-shadow: 0 0 0 2px rgba(70, 99, 172, 0.14);
+  box-shadow: 0 0 0 2px rgba(91, 94, 166, 0.16);
   outline: none;
 }
 
-/* Draggable terminal split handles */
+/* Draggable terminal split handles (GPU-only transform, zero drag lag) */
 .pane-resizer-x {
   width: 6px;
   cursor: col-resize;
@@ -85,12 +88,12 @@ body,
   height: 36px;
   border-radius: 999px;
   background: var(--border-strong);
-  transition: background-color 150ms ease, height 150ms ease;
+  transition: background-color var(--dur-fast) var(--ease-crisp), transform var(--dur-base) var(--ease-crisp);
 }
 .pane-resizer-x:hover::after,
 .pane-resizer-x:active::after {
   background: var(--iris);
-  height: 72px;
+  transform: scaleY(1.9);
 }
 
 .pane-resizer-y {
@@ -108,34 +111,111 @@ body,
   width: 44px;
   border-radius: 999px;
   background: var(--border-strong);
-  transition: background-color 150ms ease, width 150ms ease;
+  transition: background-color var(--dur-fast) var(--ease-crisp), transform var(--dur-base) var(--ease-crisp);
 }
 .pane-resizer-y:hover::after,
 .pane-resizer-y:active::after {
   background: var(--iris);
-  width: 84px;
+  transform: scaleX(1.85);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* Crisp Monet interaction & tactile button press */
 .crisp-transition {
   transition-property: transform, opacity, background-color, border-color, color;
-  transition-duration: 150ms;
+  transition-duration: var(--dur-base);
   transition-timing-function: var(--ease-crisp);
 }
 
-/* Native <dialog> — crisp flat Monet sheet */
+button.crisp-transition:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+/* Native View Transitions API (flat cross-fade, zero gradient) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-view);
+  animation-timing-function: var(--ease-crisp);
+}
+
+/* Subtle GPU view & modal enter animations */
+@keyframes monet-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.monet-view-enter {
+  animation: monet-view-enter var(--dur-view) var(--ease-crisp) both;
+}
+
+@keyframes monet-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.monet-toast-enter {
+  animation: monet-toast-in var(--dur-base) var(--ease-crisp) both;
+}
+
+@keyframes monet-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.monet-sheet-enter {
+  animation: monet-sheet-in var(--dur-base) var(--ease-crisp) both;
+}
+
+/* Native <dialog> — crisp flat Monet sheet with @starting-style open/close motion */
 dialog.monet-dialog {
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 20px 48px -16px rgba(30, 29, 43, 0.22);
+  box-shadow: 0 20px 48px -16px rgba(30, 29, 43, 0.2);
   max-width: min(92vw, 580px);
   width: 100%;
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+  transition:
+    opacity var(--dur-base) var(--ease-crisp),
+    transform var(--dur-base) var(--ease-crisp),
+    overlay var(--dur-base) var(--ease-crisp) allow-discrete,
+    display var(--dur-base) var(--ease-crisp) allow-discrete;
+}
+
+dialog.monet-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  dialog.monet-dialog[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
 }
 
 dialog.monet-dialog.monet-dialog-wide {
@@ -147,9 +227,23 @@ dialog.monet-dialog:modal {
 }
 
 dialog.monet-dialog::backdrop {
-  background: rgba(30, 29, 43, 0.3);
+  background: rgba(30, 29, 43, 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition:
+    background-color var(--dur-base) var(--ease-crisp),
+    overlay var(--dur-base) var(--ease-crisp) allow-discrete,
+    display var(--dur-base) var(--ease-crisp) allow-discrete;
+}
+
+dialog.monet-dialog[open]::backdrop {
+  background: rgba(30, 29, 43, 0.3);
+}
+
+@starting-style {
+  dialog.monet-dialog[open]::backdrop {
+    background: rgba(30, 29, 43, 0);
+  }
 }
 
 /* Pulsing NOTAM beacon marker */
@@ -175,18 +269,19 @@ dialog.monet-dialog::backdrop {
   height: 14px;
   border-radius: 9999px;
   border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(24, 34, 48, 0.35);
+  box-shadow: 0 2px 6px rgba(30, 29, 43, 0.28);
 }
 
+/* Monet purple-mist map chrome & scrollbar */
 .notam-map-label {
-  background: rgba(250, 252, 254, 0.94) !important;
-  border: 1px solid #c5d2e0 !important;
-  color: #182230 !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   padding: 2px 6px !important;
   border-radius: 6px !important;
-  box-shadow: 0 2px 8px rgba(24, 34, 48, 0.12) !important;
+  box-shadow: 0 2px 8px rgba(30, 29, 43, 0.1) !important;
 }
 
 ::-webkit-scrollbar {
@@ -197,27 +292,42 @@ dialog.monet-dialog::backdrop {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(70, 99, 172, 0.2);
+  background: rgba(91, 94, 166, 0.22);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(70, 99, 172, 0.4);
+  background: rgba(91, 94, 166, 0.42);
 }
 
 .leaflet-container {
-  background: #e4ebf2 !important;
+  background: #eceaf4 !important;
   font-family: inherit !important;
 }
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: #fafcfe !important;
-  color: #182230 !important;
-  border: 1px solid #c5d2e0;
-  box-shadow: 0 10px 28px -8px rgba(24, 34, 48, 0.2) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 28px -8px rgba(30, 29, 43, 0.18) !important;
   border-radius: 10px !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notam-beacon-ring { animation: none; }
-  .crisp-transition { transition-duration: 0.01ms !important; }
+  .notam-beacon-ring,
+  .monet-view-enter,
+  .monet-toast-enter,
+  .monet-sheet-enter {
+    animation: none !important;
+  }
+  .crisp-transition,
+  dialog.monet-dialog,
+  dialog.monet-dialog::backdrop,
+  .pane-resizer-x::after,
+  .pane-resizer-y::after {
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
+  }
 }

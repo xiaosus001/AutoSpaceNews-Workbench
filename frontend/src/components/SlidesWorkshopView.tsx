@@ -1361,7 +1361,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
           onClick={() => setShowProfileModal(false)}
         >
           <div
-            className="w-full max-w-xl bg-[#FCFBFE] border border-[#E0DDEA] rounded-[12px] overflow-hidden shadow-lg"
+            className="w-full max-w-xl bg-[#FCFBFE] border border-[#E0DDEA] rounded-[12px] overflow-hidden shadow-lg monet-sheet-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-[#E0DDEA] flex items-center justify-between">

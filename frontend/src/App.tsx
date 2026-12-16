@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   BookOpen,
   Bookmark,
@@ -365,6 +366,31 @@ export default function App() {
     api.getFacets(filters.channel).then(setFacets).catch(() => {})
   }, [filters.channel])
 
+  const runViewTransition = useCallback((fn: () => void) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(() => flushSync(fn))
+    } else {
+      fn()
+    }
+  }, [])
+
+  const switchTab = useCallback(
+    (tab: ActiveTab) => {
+      if (tab === activeTab) return
+      runViewTransition(() => setActiveTab(tab))
+    },
+    [activeTab, runViewTransition],
+  )
+
+  const switchLayout = useCallback(
+    (preset: LayoutPreset) => {
+      if (preset === layoutPreset) return
+      runViewTransition(() => setLayoutPreset(preset))
+    },
+    [layoutPreset, runViewTransition],
+  )
+
   // Keyboard shortcuts (J/K navigate, E load to studio, S bookmark, R refresh, 1/2/3 layout)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -372,9 +398,9 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.metaKey || e.ctrlKey || e.altKey) return
 
-      if (e.key === '1') { setActiveTab('workbench'); setLayoutPreset('terminal') }
-      else if (e.key === '2') { setActiveTab('workbench'); setLayoutPreset('focus') }
-      else if (e.key === '3') { setActiveTab('workbench'); setLayoutPreset('compose') }
+      if (e.key === '1') { runViewTransition(() => { setActiveTab('workbench'); setLayoutPreset('terminal') }) }
+      else if (e.key === '2') { runViewTransition(() => { setActiveTab('workbench'); setLayoutPreset('focus') }) }
+      else if (e.key === '3') { runViewTransition(() => { setActiveTab('workbench'); setLayoutPreset('compose') }) }
       else if (e.key.toLowerCase() === 'r') { handleRefresh() }
       else if (activeTab === 'workbench' && stories.length > 0) {
         if (e.key.toLowerCase() === 'j') {
@@ -479,8 +505,8 @@ export default function App() {
       <TopBar
         activeTab={activeTab}
         layoutPreset={layoutPreset}
-        onTabChange={setActiveTab}
-        onLayoutChange={setLayoutPreset}
+        onTabChange={switchTab}
+        onLayoutChange={switchLayout}
         status={status}
         bili={bili}
         feishu={feishu}
@@ -923,7 +949,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#FCFBFE] border shadow-lg text-[13px] font-medium ${
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-[9px] bg-[#FCFBFE] border shadow-lg text-[13px] font-medium monet-toast-enter ${
             toast.type === 'error'
               ? 'border-[#E7C2C9] text-[#B84E65]'
               : toast.type === 'success'
