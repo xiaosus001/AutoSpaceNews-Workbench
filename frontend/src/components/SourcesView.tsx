@@ -125,29 +125,29 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
       <div className="max-w-6xl mx-auto space-y-4">
         {/* Channels */}
         <section className="monet-pane p-4 space-y-3">
-          <h1 className="text-[16px] font-semibold text-[#1E1D2B]">内容频道管理</h1>
+          <h1 className="text-[16px] font-semibold text-[#24211D]">内容频道管理</h1>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {channels.map((c) => (
-              <div key={c.id} className="p-3.5 rounded-[8px] bg-[#F6F5FA] border border-[#E0DDEA] flex flex-col justify-between gap-2">
+              <div key={c.id} className="p-3.5 rounded-[8px] bg-[#ECE7DE] border border-[#D8D1C4] flex flex-col justify-between gap-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[14px] font-semibold text-[#1E1D2B]">{c.name}</div>
-                    <div className="text-[13px] text-[#73708A] mt-0.5">{c.description}</div>
+                    <div className="text-[14px] font-semibold text-[#24211D]">{c.name}</div>
+                    <div className="text-[13px] text-[#787166] mt-0.5">{c.description}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleToggleChannel(c)}
                     className={`px-2 py-0.5 rounded-[6px] text-[13px] font-medium shrink-0 ${
-                      c.enabled ? 'bg-[#E8F3EE] text-[#3D7A68]' : 'bg-[#ECEAF4] text-[#73708A]'
+                      c.enabled ? 'bg-[#E2ECE7] text-[#3A6F5E]' : 'bg-[#E2DCD0] text-[#787166]'
                     }`}
                   >
                     {c.enabled ? '启用中' : '已暂停'}
                   </button>
                 </div>
-                <div className="flex items-center justify-between text-[13px] text-[#73708A] pt-2 border-t border-[#E0DDEA] tabular-nums">
+                <div className="flex items-center justify-between text-[13px] text-[#787166] pt-2 border-t border-[#D8D1C4] tabular-nums">
                   <span>模式：{AI_MODE_LABELS[c.ai_filter_mode] || c.ai_filter_mode} · 活跃源 {c.active_sources ?? 0}</span>
                   {c.id !== 'space' && (
-                    <button type="button" onClick={async () => { await api.deleteChannel(c.id); await onReload() }} className="text-[#B84E65] hover:underline">
+                    <button type="button" onClick={async () => { await api.deleteChannel(c.id); await onReload() }} className="text-[#A8465B] hover:underline">
                       删除
                     </button>
                   )}
@@ -155,8 +155,8 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
               </div>
             ))}
 
-            <div className="p-3.5 rounded-[8px] border border-dashed border-[#CBC6DC] bg-[#FCFBFE] space-y-2">
-              <div className="text-[13px] font-semibold text-[#5B5EA6]">新增扩展频道</div>
+            <div className="p-3.5 rounded-[8px] border border-dashed border-[#C4BBA9] bg-[#F4F1EA] space-y-2">
+              <div className="text-[13px] font-semibold text-[#4E5D78]">新增扩展频道</div>
               <input
                 type="text"
                 value={chName}
@@ -170,7 +170,7 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
                   <option value="space">AI 航天过滤</option>
                   <option value="none">不走 AI（0 Token）</option>
                 </select>
-                <button type="button" onClick={handleAddChannel} className="px-3 py-1.5 rounded-[7px] bg-[#5B5EA6] text-white text-[13px] font-medium">
+                <button type="button" onClick={handleAddChannel} className="px-3 py-1.5 rounded-[7px] bg-[#4E5D78] text-white text-[13px] font-medium">
                   创建
                 </button>
               </div>
@@ -181,12 +181,12 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
         {/* RSSHub One-Click Social Presets */}
         <section className="monet-pane p-4 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-[15px] font-semibold text-[#1E1D2B] flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#5B5EA6]" />
+            <h2 className="text-[15px] font-semibold text-[#24211D] flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#4E5D78]" />
               RSSHub 社交大V一键挂载模板（X / 微博）
             </h2>
             <div className="flex items-center gap-2 text-[13px]">
-              <span className="text-[#73708A]">RSSHub 实例：</span>
+              <span className="text-[#787166]">RSSHub 实例：</span>
               <input
                 type="url"
                 value={rsshubBase}
@@ -206,12 +206,12 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
                   onClick={() => handleMountPreset(p)}
                   className={`px-3 py-1.5 rounded-[7px] text-[13px] border crisp-transition flex items-center gap-1.5 ${
                     mounted
-                      ? 'bg-[#E8F3EE] border-[#C4DDD2] text-[#3D7A68]'
-                      : 'bg-[#F6F5FA] border-[#E0DDEA] text-[#1E1D2B] hover:border-[#5B5EA6] hover:text-[#5B5EA6]'
+                      ? 'bg-[#E2ECE7] border-[#BDD0C7] text-[#3A6F5E]'
+                      : 'bg-[#ECE7DE] border-[#D8D1C4] text-[#24211D] hover:border-[#4E5D78] hover:text-[#4E5D78]'
                   }`}
                 >
                   <span>{p.name}</span>
-                  <span className="text-[#73708A]">{mounted ? '已挂载' : '+ 挂载'}</span>
+                  <span className="text-[#787166]">{mounted ? '已挂载' : '+ 挂载'}</span>
                 </button>
               )
             })}
@@ -220,8 +220,8 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
 
         {/* Add Custom RSS */}
         <section className="monet-pane p-4 space-y-2.5">
-          <h2 className="text-[15px] font-semibold text-[#1E1D2B] flex items-center gap-1.5">
-            <Plus className="w-4 h-4 text-[#5B5EA6]" />
+          <h2 className="text-[15px] font-semibold text-[#24211D] flex items-center gap-1.5">
+            <Plus className="w-4 h-4 text-[#4E5D78]" />
             挂载自定义 RSS / Atom 源
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
@@ -246,28 +246,28 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
               type="button"
               onClick={handleTest}
               disabled={testing}
-              className="md:col-span-1 px-2.5 py-1.5 rounded-[7px] text-[13px] bg-[#F6F5FA] border border-[#CBC6DC] text-[#4E4C63] flex items-center justify-center gap-1"
+              className="md:col-span-1 px-2.5 py-1.5 rounded-[7px] text-[13px] bg-[#ECE7DE] border border-[#C4BBA9] text-[#544E45] flex items-center justify-center gap-1"
             >
               {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <TestTube2 className="w-3.5 h-3.5" />}
               测试
             </button>
-            <button type="button" onClick={handleAddSource} className="md:col-span-2 px-3 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#5B5EA6] hover:bg-[#484B8F] text-white">
+            <button type="button" onClick={handleAddSource} className="md:col-span-2 px-3 py-1.5 rounded-[7px] text-[13px] font-semibold bg-[#4E5D78] hover:bg-[#3D4B63] text-white">
               挂载此源
             </button>
           </div>
-          {testResult && <div className="text-[13px] text-[#5B5EA6]">{testResult}</div>}
+          {testResult && <div className="text-[13px] text-[#4E5D78]">{testResult}</div>}
         </section>
 
         {/* Sources Health Table */}
         <section className="monet-pane overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#E0DDEA] bg-[#F6F5FA] flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-[15px] font-semibold text-[#1E1D2B]">已挂载数据源监控（共 {visibleSources.length} 个实测源）</h2>
-            <div className="flex gap-0.5 bg-[#ECEAF4] p-0.5 rounded-[7px] text-[13px]">
-              <button type="button" onClick={() => setFilterChannel('all')} className={`px-2.5 py-0.5 rounded-[5px] ${filterChannel === 'all' ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'}`}>
+          <div className="px-4 py-2.5 border-b border-[#D8D1C4] bg-[#ECE7DE] flex items-center justify-between flex-wrap gap-2">
+            <h2 className="text-[15px] font-semibold text-[#24211D]">已挂载数据源监控（共 {visibleSources.length} 个实测源）</h2>
+            <div className="flex gap-0.5 bg-[#E2DCD0] p-0.5 rounded-[7px] text-[13px]">
+              <button type="button" onClick={() => setFilterChannel('all')} className={`px-2.5 py-0.5 rounded-[5px] ${filterChannel === 'all' ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'}`}>
                 全部
               </button>
               {channels.map((c) => (
-                <button key={c.id} type="button" onClick={() => setFilterChannel(c.id)} className={`px-2.5 py-0.5 rounded-[5px] ${filterChannel === c.id ? 'bg-[#FCFBFE] text-[#5B5EA6] font-semibold shadow-sm' : 'text-[#4E4C63]'}`}>
+                <button key={c.id} type="button" onClick={() => setFilterChannel(c.id)} className={`px-2.5 py-0.5 rounded-[5px] ${filterChannel === c.id ? 'bg-[#F4F1EA] text-[#4E5D78] font-semibold shadow-sm' : 'text-[#544E45]'}`}>
                   {c.name}
                 </button>
               ))}
@@ -276,7 +276,7 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
 
           <div className="overflow-x-auto">
             <table className="w-full text-[13px] text-left">
-              <thead className="bg-[#F6F5FA] text-[#4E4C63] border-b border-[#E0DDEA]">
+              <thead className="bg-[#ECE7DE] text-[#544E45] border-b border-[#D8D1C4]">
                 <tr>
                   <th className="px-4 py-2 font-semibold">名称 / 分类 / 地址</th>
                   <th className="px-3 py-2 font-semibold">频道</th>
@@ -284,39 +284,39 @@ export const SourcesView: React.FC<Props> = ({ channels, sources, onReload, onTo
                   <th className="px-4 py-2 font-semibold text-right">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E0DDEA]">
+              <tbody className="divide-y divide-[#D8D1C4]">
                 {visibleSources.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#F6F5FA]">
+                  <tr key={s.id} className="hover:bg-[#ECE7DE]">
                     <td className="px-4 py-2">
-                      <div className="font-medium text-[#1E1D2B]">
-                        {s.name} <span className="text-[#73708A] font-normal">· {s.category}</span>
+                      <div className="font-medium text-[#24211D]">
+                        {s.name} <span className="text-[#787166] font-normal">· {s.category}</span>
                       </div>
-                      <div className="text-[13px] text-[#73708A] truncate max-w-lg">{s.url}</div>
+                      <div className="text-[13px] text-[#787166] truncate max-w-lg">{s.url}</div>
                     </td>
-                    <td className="px-3 py-2 text-[#4E4C63]">{channelNameMap[s.channel_id] || s.channel_id}</td>
+                    <td className="px-3 py-2 text-[#544E45]">{channelNameMap[s.channel_id] || s.channel_id}</td>
                     <td className="px-3 py-2 tabular-nums">
                       {s.last_status === 'ok' ? (
-                        <span className="inline-flex items-center gap-1 text-[#3D7A68] font-medium">
+                        <span className="inline-flex items-center gap-1 text-[#3A6F5E] font-medium">
                           <CheckCircle2 className="w-3.5 h-3.5" /> 正常 ({s.last_count ?? 0})
                         </span>
                       ) : s.last_status === 'error' ? (
-                        <span className="inline-flex items-center gap-1 text-[#B84E65]" title={s.last_error}>
+                        <span className="inline-flex items-center gap-1 text-[#A8465B]" title={s.last_error}>
                           <AlertCircle className="w-3.5 h-3.5" /> {(s.last_error || '异常').slice(0, 28)}
                         </span>
                       ) : (
-                        <span className="text-[#73708A]">待同步</span>
+                        <span className="text-[#787166]">待同步</span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-right whitespace-nowrap space-x-2">
                       <button
                         type="button"
                         onClick={() => handleToggleSource(s)}
-                        className={`px-2 py-0.5 rounded-[6px] font-medium ${s.enabled ? 'bg-[#E8F3EE] text-[#3D7A68]' : 'bg-[#ECEAF4] text-[#73708A]'}`}
+                        className={`px-2 py-0.5 rounded-[6px] font-medium ${s.enabled ? 'bg-[#E2ECE7] text-[#3A6F5E]' : 'bg-[#E2DCD0] text-[#787166]'}`}
                       >
                         {s.enabled ? '启用' : '停用'}
                       </button>
                       {s.source_type === 'rss' && (
-                        <button type="button" onClick={() => handleDeleteSource(s.id)} aria-label={`删除消息源 ${s.name}`} title="删除消息源" className="p-1 text-[#73708A] hover:text-[#B84E65] align-middle">
+                        <button type="button" onClick={() => handleDeleteSource(s.id)} aria-label={`删除消息源 ${s.name}`} title="删除消息源" className="p-1 text-[#787166] hover:text-[#A8465B] align-middle">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
