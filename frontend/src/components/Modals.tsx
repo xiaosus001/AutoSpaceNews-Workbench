@@ -193,11 +193,14 @@ export const SettingsModal: React.FC<{
     daily_times: ['07:30', '20:30'],
     token_saver: true,
     zh_direct_pass: true,
+    ai_budget_mode: 'low_limit',
+    daily_cost_limit_cny: 0.5,
     rsshub_base: 'https://rsshub.app',
     has_key: false,
     autorouter_email: '',
     has_autorouter: false,
   })
+  const [todayCost, setTodayCost] = useState(0)
   const [apiKey, setApiKey] = useState('')
   const [arEmail, setArEmail] = useState('')
   const [arPass, setArPass] = useState('')
@@ -206,11 +209,16 @@ export const SettingsModal: React.FC<{
 
   useEffect(() => {
     if (!open) return
-    Promise.all([api.getAiConfig(), api.getSettings()])
-      .then(([aiCfg, st]) => {
-        setCfg(aiCfg)
+    Promise.all([api.getAiConfig(), api.getSettings(), api.getCosts().catch(() => null)])
+      .then(([aiCfg, st, costs]) => {
+        setCfg({
+          ...aiCfg,
+          ai_budget_mode: aiCfg.ai_budget_mode || 'low_limit',
+          daily_cost_limit_cny: aiCfg.daily_cost_limit_cny ?? 0.5,
+        })
         setArEmail(aiCfg.autorouter_email || '')
         if (st.interval) setIntervalVal(st.interval)
+        if (costs && typeof costs.today_cost_cny === 'number') setTodayCost(costs.today_cost_cny)
       })
       .catch(() => {})
   }, [open])
@@ -241,8 +249,62 @@ export const SettingsModal: React.FC<{
   }
 
   return (
-    <NativeModal open={open} title="AI 省流、谷价定时刷新与中国航警设置" onClose={onClose}>
+    <NativeModal open={open} title="AI 消耗模式、谷价定时刷新与航警设置" onClose={onClose}>
       <div className="space-y-4 text-[13px]">
+        {/* AI Budget Mode & Daily Circuit Breaker */}
+        <div className="p-3.5 rounded-[10px] bg-[#F6F5FA] border border-[#E0DDEA] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#1E1D2B]">Token 消耗模式（防止不知情后台耗费）</span>
+            <span className="text-[11px] tabular-nums text-[#4E4C63]">今日已消费 ¥{todayCost.toFixed(4)}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCfg({ ...cfg, ai_budget_mode: 'low_limit' })}
+              className={`p-2.5 rounded-[8px] border text-left crisp-transition ${
+                (cfg.ai_budget_mode || 'low_limit') === 'low_limit'
+                  ? 'bg-[#E8F3EE] border-[#3D7A68] text-[#1E1D2B]'
+                  : 'bg-[#FCFBFE] border-[#E0DDEA] text-[#4E4C63] hover:border-[#CBC6DC]'
+              }`}
+            >
+              <div className="font-semibold text-[12px] text-[#3D7A68]">低限度消耗（推荐默认）</div>
+              <div className="text-[11px] text-[#4E4C63] mt-0.5 leading-snug">
+                早晚抓取新闻/发射/航警走本地规则（0 Token）；仅手动点「汇总 / 改写 / 填表 / PPT」时按需消耗。
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCfg({ ...cfg, ai_budget_mode: 'high_auto' })}
+              className={`p-2.5 rounded-[8px] border text-left crisp-transition ${
+                cfg.ai_budget_mode === 'high_auto'
+                  ? 'bg-[#EEEFFA] border-[#5B5EA6] text-[#1E1D2B]'
+                  : 'bg-[#FCFBFE] border-[#E0DDEA] text-[#4E4C63] hover:border-[#CBC6DC]'
+              }`}
+            >
+              <div className="font-semibold text-[12px] text-[#5B5EA6]">高限度全自动</div>
+              <div className="text-[11px] text-[#4E4C63] mt-0.5 leading-snug">
+                后台同步时自动调用 AI 过滤、翻译外媒标题与提炼中文摘要（受下方每日熔断上限保护）。
+              </div>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1 text-[12px]">
+            <span className="text-[#4E4C63]">每日费用熔断上限（超额自动降级回低限度，0 为不限）</span>
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="text-[#73708A]">¥</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.1}
+                value={cfg.daily_cost_limit_cny ?? 0.5}
+                onChange={(e) => setCfg({ ...cfg, daily_cost_limit_cny: Math.max(0, Number(e.target.value) || 0) })}
+                className="w-20 px-2 py-1 rounded-[7px] tabular-nums monet-input text-right"
+              />
+              <span className="text-[#73708A]">/ 天</span>
+            </div>
+          </div>
+        </div>
+
         {/* Schedule & Off-peak */}
         <div className="p-3.5 rounded-[10px] bg-[#E8F3EE]/60 border border-[#C4DDD2] space-y-2.5">
           <div className="flex items-center justify-between">

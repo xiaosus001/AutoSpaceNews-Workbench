@@ -117,7 +117,8 @@ async def run_update(operation_type: str = "auto_refresh"):
     if _is_running:
         return
 
-    if not config.has_api_key():
+    budget_state = token_tracker.check_and_enforce_daily_budget()
+    if budget_state.get("effective_mode", "low_limit") == "high_auto" and not config.has_api_key():
         _last_update = "未配置 API 密钥"
         return
 
@@ -240,6 +241,7 @@ def _get_next_run_str() -> str:
 
 def get_status() -> dict:
     ai_cfg = config.get_ai_config()
+    budget = token_tracker.check_and_enforce_daily_budget()
     return {
         "is_running": _is_running,
         "stage": _stage,
@@ -252,6 +254,9 @@ def get_status() -> dict:
         "schedule_mode": ai_cfg.get("schedule_mode", "daily_twice"),
         "daily_times": ai_cfg.get("daily_times", ["07:30", "20:30"]),
         "next_run": _get_next_run_str(),
+        "ai_budget_mode": budget.get("effective_mode", "low_limit"),
+        "daily_cost_limit_cny": budget.get("daily_cost_limit_cny", 0.5),
+        "today_cost_cny": budget.get("today_cost_cny", 0.0),
     }
 
 

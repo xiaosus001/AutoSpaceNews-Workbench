@@ -208,6 +208,9 @@ export interface UpdateStatus {
   schedule_mode?: 'daily_twice' | 'interval'
   daily_times?: string[]
   next_run?: string
+  ai_budget_mode?: 'low_limit' | 'high_auto'
+  daily_cost_limit_cny?: number
+  today_cost_cny?: number
 }
 
 export interface AiConfig {
@@ -222,6 +225,8 @@ export interface AiConfig {
   daily_times: string[]
   token_saver: boolean
   zh_direct_pass: boolean
+  ai_budget_mode?: 'low_limit' | 'high_auto'
+  daily_cost_limit_cny?: number
   rsshub_base: string
   has_key: boolean
   autorouter_email?: string

@@ -288,6 +288,46 @@ def record_usage(input_tokens: int, output_tokens: int, duration_seconds: float 
     _save_to_file()
     logger.info(f"Token usage recorded ({operation_type}): {input_tokens}+{output_tokens}={input_tokens+output_tokens} tokens, "
                 f"¥{cost:.4f}, {duration_seconds:.1f}s, {story_count} stories")
+    check_and_enforce_daily_budget()
+
+
+def get_today_cost_cny() -> float:
+    """计算今日（本地日期 YYYY-MM-DD）累计 AI 费用（元）"""
+    today = datetime.now().strftime("%Y-%m-%d")
+    total = 0.0
+    for rec in _session_data.get("history") or []:
+        t = str(rec.get("time") or "")
+        if t.startswith(today):
+            try:
+                total += float(rec.get("cost") or 0.0)
+            except Exception:
+                pass
+    return round(total, 6)
+
+
+def check_and_enforce_daily_budget() -> Dict:
+    """
+    检查高限度全自动模式是否触发每日费用熔断上限。
+    若超额，自动降级为 low_limit 并持久化，防止不知情持续烧钱。
+    """
+    ai_cfg = config.get_ai_config()
+    mode = ai_cfg.get("ai_budget_mode", "low_limit")
+    limit_cny = float(ai_cfg.get("daily_cost_limit_cny") or 0.0)
+    today_cost = get_today_cost_cny()
+    tripped = False
+    reason = ""
+    if mode == "high_auto" and limit_cny > 0 and today_cost >= limit_cny:
+        config.save_ai_config({"ai_budget_mode": "low_limit"})
+        tripped = True
+        reason = f"今日费用已达 ¥{today_cost:.4f}（上限 ¥{limit_cny:.2f}），已自动熔断降级为「低限度消耗模式」"
+        logger.warning(reason)
+    return {
+        "tripped": tripped,
+        "reason": reason,
+        "today_cost_cny": round(today_cost, 4),
+        "daily_cost_limit_cny": limit_cny,
+        "effective_mode": "low_limit" if tripped else mode,
+    }
 
 
 def get_stats() -> Dict:
@@ -335,6 +375,7 @@ def get_stats() -> Dict:
         },
         "history": _session_data["history"][-100:],
         "login_time": _session_data["login_time"],
+        "today_cost_cny": round(get_today_cost_cny(), 4),
     }
 
 

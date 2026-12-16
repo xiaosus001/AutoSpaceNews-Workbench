@@ -23,7 +23,7 @@ from pptx.util import Inches, Pt
 
 import asn_ai
 import asn_config as config
-import asn_db as db
+import asn_token_tracker as token_tracker
 from asn_publishers import feishu
 
 logger = logging.getLogger(__name__)
@@ -355,7 +355,14 @@ async def generate_slides_from_records(
                 logger.warning(f"Slide AI generation chunk failed, using local fallback: {e}")
 
         if sum(total_usage.values()) > 0:
-            db.log_cost("slides_gen", total_usage)
+            token_tracker.record_usage(
+                total_usage["input_tokens"],
+                total_usage["output_tokens"],
+                duration_seconds=0,
+                story_count=len(items),
+                operation_type="slides_gen",
+                cache_hit_tokens=total_usage.get("cache_hit_tokens", 0),
+            )
 
     slides: List[Dict[str, Any]] = []
     for i, it in enumerate(items):

@@ -93,44 +93,50 @@ def _rule_tag_zh_article(article: Dict) -> Dict[str, List[str]]:
     countries, orgs, domains = [], [], []
 
     c_rules = [
-        ("中国", ("中国", "长征", "神舟", "天宫", "嫦娥", "天问", "文昌", "酒泉", "西昌", "太原", "蓝箭", "朱雀", "力箭", "千帆", "星河动力", "快舟")),
-        ("美国", ("spacex", "nasa", "星舰", "星链", "猎鹰", "蓝色起源", "美国", "波音", "rocket lab", "阿尔忒弥斯")),
-        ("欧洲", ("欧空局", "esa", "欧洲", "阿丽亚娜")),
-        ("俄罗斯", ("俄罗斯", "联盟号", "拜科努尔")),
-        ("日本", ("日本", "jaxa", "h3")),
-        ("印度", ("印度", "isro")),
+        ("中国", ("中国", "长征", "神舟", "天宫", "嫦娥", "天问", "文昌", "酒泉", "西昌", "太原", "蓝箭", "朱雀", "力箭", "千帆", "星河动力", "快舟", "china", "casc", "cnsa", "long march", "tiangong", "shenzhou")),
+        ("美国", ("spacex", "nasa", "星舰", "星链", "猎鹰", "蓝色起源", "美国", "波音", "rocket lab", "阿尔忒弥斯", "blue origin", "ula", "boeing", "space force", "artemis", "starship", "falcon", "starlink")),
+        ("欧洲", ("欧空局", "esa", "欧洲", "阿丽亚娜", "ariane", "arianespace", "europe")),
+        ("俄罗斯", ("俄罗斯", "联盟号", "拜科努尔", "roscosmos", "soyuz", "russia")),
+        ("日本", ("日本", "jaxa", "h3", "japan")),
+        ("印度", ("印度", "isro", "india", "gaganyaan")),
     ]
     for cname, kws in c_rules:
         if any(k in low for k in kws):
             countries.append(cname)
 
     o_rules = [
-        ("SpaceX", ("spacex", "星舰", "星链", "猎鹰")),
-        ("NASA", ("nasa",)),
-        ("中国航天", ("中国航天", "航天科技", "载人航天", "长征", "天宫", "神舟", "嫦娥")),
-        ("蓝箭航天", ("蓝箭", "朱雀")),
-        ("中科宇航", ("中科宇航", "力箭")),
-        ("星河动力", ("星河动力", "谷神星", "智神星")),
-        ("天兵科技", ("天兵", "天龙")),
+        ("SpaceX", ("spacex", "星舰", "星链", "猎鹰", "starship", "falcon", "starlink")),
+        ("NASA", ("nasa", "artemis")),
+        ("中国航天", ("中国航天", "航天科技", "载人航天", "长征", "天宫", "神舟", "嫦娥", "casc", "cnsa")),
+        ("蓝箭航天", ("蓝箭", "朱雀", "landspace")),
+        ("中科宇航", ("中科宇航", "力箭", "cas space")),
+        ("星河动力", ("星河动力", "谷神星", "智神星", "galactic energy")),
+        ("天兵科技", ("天兵", "天龙", "space pioneer")),
+        ("Rocket Lab", ("rocket lab", "火箭实验室", "electron", "neutron")),
+        ("Blue Origin", ("blue origin", "蓝色起源", "new glenn")),
+        ("ULA", ("united launch alliance", "vulcan")),
+        ("美国太空军", ("space force", "太空军", "ussf")),
         ("ESA", ("esa", "欧空局")),
+        ("JAXA", ("jaxa",)),
+        ("ISRO", ("isro",)),
     ]
     for oname, kws in o_rules:
         if any(k in low for k in kws):
             orgs.append(oname)
 
     d_rules = [
-        ("运载火箭", ("火箭", "发射", "长征", "星舰", "猎鹰", "朱雀", "力箭", "可回收")),
-        ("卫星星座", ("卫星", "星链", "千帆", "低轨", "星座", "通信")),
-        ("载人航天", ("空间站", "神舟", "天宫", "天舟", "航天员", "宇航员", "载人")),
-        ("深空探测", ("月球", "火星", "嫦娥", "天问", "深空", "小行星", "木星", "探月")),
-        ("商业航天", ("商业航天", "民营", "融资", "蓝箭", "星际荣耀", "星河动力")),
+        ("运载火箭", ("火箭", "发射", "长征", "星舰", "猎鹰", "朱雀", "力箭", "可回收", "rocket", "launch", "booster", "liftoff", "starship", "falcon")),
+        ("卫星星座", ("卫星", "星链", "千帆", "低轨", "星座", "通信", "satellite", "constellation", "starlink", "leo", "orbit")),
+        ("载人航天", ("空间站", "神舟", "天宫", "天舟", "航天员", "宇航员", "载人", "iss", "space station", "astronaut", "crew", "dragon")),
+        ("深空探测", ("月球", "火星", "嫦娥", "天问", "深空", "小行星", "木星", "探月", "moon", "lunar", "mars", "asteroid", "deep space", "artemis", "webb")),
+        ("商业航天", ("商业航天", "民营", "融资", "蓝箭", "星际荣耀", "星河动力", "commercial space", "funding", "contract")),
     ]
     for dname, kws in d_rules:
         if any(k in low for k in kws):
             domains.append(dname)
 
     return {
-        "countries": countries[:2] or ["中国"],
+        "countries": countries[:2] or (["中国"] if article.get("lang") == "zh" else []),
         "organizations": orgs[:3],
         "domains": domains[:2] or ["商业航天"],
     }
@@ -225,21 +231,34 @@ async def process_articles(
     ai_cfg = config.get_ai_config()
     token_saver = bool(ai_cfg.get("token_saver", True))
     zh_direct = bool(ai_cfg.get("zh_direct_pass", True))
+    budget_state = token_tracker.check_and_enforce_daily_budget()
+    low_limit_mode = (budget_state.get("effective_mode", "low_limit") == "low_limit") or (not config.has_api_key())
     base_ts = int(time.time())
 
-    # 1. Bypass AI completely if channel mode is 'none'
-    if filter_mode == "none":
+    # 1. Bypass AI completely if channel mode is 'none' or global low_limit mode is active
+    if filter_mode == "none" or low_limit_mode:
         out = []
+        skipped_low = 0
         for idx, a in enumerate(new_articles):
+            title = a.get("title", "")
+            if filter_mode == "space":
+                if _should_skip_by_title(title):
+                    skipped_low += 1
+                    continue
+                if token_saver and not _passes_general_media_gate(a):
+                    skipped_low += 1
+                    continue
             out.append({
                 **a,
-                "title_zh": a.get("title", ""),
-                "summary": (a.get("content", "") or "")[:config.SUMMARY_MAX_LENGTH],
-                "tags": {"countries": [], "organizations": [], "domains": []},
+                "title_zh": title,
+                "summary": (a.get("content", "") or title)[:config.SUMMARY_MAX_LENGTH],
+                "tags": _rule_tag_zh_article(a) if filter_mode != "none" else {"countries": [], "organizations": [], "domains": []},
                 "source_name": a.get("source", ""),
                 "_new_story": True,
                 "_story_id": f"story_{base_ts}_{idx}",
             })
+        if low_limit_mode and filter_mode != "none":
+            logger.info(f"Low-limit 0-token ingest ({filter_mode}): {len(out)} kept, {skipped_low} filtered locally (0 tokens)")
         return out, [], {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
     # 2. Local zero-token filtering & optional Chinese direct pass
@@ -397,6 +416,9 @@ _TRANSLATE_SYSTEM_PROMPT = """译英文新闻标题为简洁中文(留SpaceX/Sta
 
 
 async def translate_missing_titles(stories: list) -> tuple:
+    budget_state = token_tracker.check_and_enforce_daily_budget()
+    if budget_state.get("effective_mode", "low_limit") == "low_limit" or not config.has_api_key():
+        return stories, {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
     missing = []
     for i, story in enumerate(stories):
         if not story.get("title_zh"):

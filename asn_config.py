@@ -369,6 +369,8 @@ def get_ai_config() -> Dict[str, Any]:
         "daily_times": ["07:30", "20:30"],  # 默认早 07:30(谷价半价) + 晚 20:30(晚报)
         "token_saver": True,              # 极致省 Token（紧凑数组 + 本地硬筛 + KV 缓存）
         "zh_direct_pass": True,           # 中文原生航天源本地规则直通（0 Token）
+        "ai_budget_mode": "low_limit",    # low_limit（默认：后台 0 Token，仅手动触发 AI） | high_auto（全自动 AI 翻译/过滤）
+        "daily_cost_limit_cny": 0.50,     # 高限度模式每日费用熔断上限（元，0 表示关闭）
         "rsshub_base": "https://rsshub.app",
     }
     if os.path.exists(AI_CONFIG_FILE):
@@ -388,11 +390,17 @@ def save_ai_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     allowed = (
         "provider", "base_url", "model", "concurrency", "http_proxy",
         "fetch_images", "max_days_to_keep", "schedule_mode", "daily_times",
-        "token_saver", "zh_direct_pass", "rsshub_base",
+        "token_saver", "zh_direct_pass", "ai_budget_mode", "daily_cost_limit_cny", "rsshub_base",
     )
     for k in allowed:
         if k in cfg and cfg[k] is not None:
             current[k] = cfg[k]
+    if current.get("ai_budget_mode") not in ("low_limit", "high_auto"):
+        current["ai_budget_mode"] = "low_limit"
+    try:
+        current["daily_cost_limit_cny"] = max(0.0, min(100.0, round(float(current.get("daily_cost_limit_cny", 0.5)), 2)))
+    except Exception:
+        current["daily_cost_limit_cny"] = 0.5
     current["base_url"] = str(current.get("base_url") or _DEEPSEEK_BASE_URL).rstrip("/")
     current["rsshub_base"] = str(current.get("rsshub_base") or "https://rsshub.app").rstrip("/")
     current["concurrency"] = max(1, min(10, int(current.get("concurrency") or 4)))

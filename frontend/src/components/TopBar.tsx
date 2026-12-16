@@ -14,10 +14,12 @@ import {
   RefreshCw,
   Rocket,
   Settings,
+  ShieldCheck,
   Square,
   Table2,
   UserCheck,
   UserPlus,
+  Zap,
 } from 'lucide-react'
 import type { ActiveTab, BiliAccount, FeishuStatus, LayoutPreset, UpdateStatus } from '../types'
 
@@ -144,6 +146,34 @@ export const TopBar: React.FC<Props> = ({
 
       {/* Right Status & Actions */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {/* AI Budget Mode Pill (Always visible on >= md, clickable to Settings) */}
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title={
+            (status?.ai_budget_mode || 'low_limit') === 'low_limit'
+              ? `低限度消耗模式：后台抓取 0 Token，仅手动触发 AI（今日已用 ¥${(status?.today_cost_cny ?? 0).toFixed(4)}）。点击前往设置切换`
+              : `高限度全自动模式：后台同步自动调用 AI 过滤与翻译（今日已用 ¥${(status?.today_cost_cny ?? 0).toFixed(4)} / 熔断上限 ¥${(status?.daily_cost_limit_cny ?? 0.5).toFixed(2)}）。点击前往设置切换`
+          }
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[12px] font-medium border crisp-transition whitespace-nowrap ${
+            (status?.ai_budget_mode || 'low_limit') === 'low_limit'
+              ? 'bg-[#E8F3EE] border-[#C4DDD2] text-[#3D7A68] hover:border-[#9ECBB8]'
+              : 'bg-[#EEEFFA] border-[#CBC6DC] text-[#5B5EA6] hover:border-[#A8A4CC]'
+          }`}
+        >
+          {(status?.ai_budget_mode || 'low_limit') === 'low_limit' ? (
+            <>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">低耗模式</span>
+            </>
+          ) : (
+            <>
+              <Zap className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">全自动 AI</span>
+            </>
+          )}
+        </button>
+
         {/* Off-peak & Schedule Indicator */}
         <button
           type="button"
