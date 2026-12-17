@@ -331,17 +331,37 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   }
 
   const sortQueueByCategoryOrder = (list: SlideDraft[], order: string[], baseNum: number): SlideDraft[] => {
-    if (!order.length) {
-      return list.map((s, i) => ({ ...s, page_num: baseNum + i }))
-    }
-    const rankOf = (cat?: string) => {
-      const c = (cat || '').trim()
-      const idx = order.findIndex((o) => o && (c === o || c.includes(o)))
-      return idx >= 0 ? idx : Math.max(0, order.length - 1)
-    }
-    const indexed = list.map((s, i) => ({ s, i, r: rankOf(s.category) }))
+    const indexed = list.map((s, i) => {
+      let r = typeof s.section_order === 'number' ? s.section_order : 0
+      if (order.length) {
+        const c = (s.category || '').trim()
+        const idx = order.findIndex((o) => o && (c === o || c.includes(o)))
+        r = idx >= 0 ? idx : Math.max(0, order.length - 1)
+      }
+      return { s, i, r }
+    })
     indexed.sort((a, b) => (a.r !== b.r ? a.r - b.r : a.i - b.i))
     return indexed.map(({ s }, idx) => ({ ...s, page_num: baseNum + idx }))
+  }
+
+  const handleRelearnTemplate = async () => {
+    setUploadingTemplate(true)
+    try {
+      const res = await api.relearnSlidesTemplate()
+      setTemplateInfo(res)
+      if (res.profile) {
+        setProfile(res.profile)
+        setProfileDraft(res.profile)
+        setInspectSlideIdx(res.profile.template_slide_index || 1)
+      }
+      const secCnt = res.learned_deck?.sections?.length || 0
+      const hidCnt = res.learned_deck?.hidden_slides?.length || 0
+      onToast(`已完成全文档学习：识别出 ${secCnt} 个内容板块、${hidCnt} 个隐藏页与原生母版占位符`, 'success')
+    } catch (e: any) {
+      onToast(e.message || '重新学习失败', 'error')
+    } finally {
+      setUploadingTemplate(false)
+    }
   }
 
   const handleGenerateSelected = async (useAi: boolean) => {
@@ -353,17 +373,28 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     const basePage = slides.length > 0 ? Math.max(...slides.map((s) => s.page_num)) + 1 : startPage
     const catOrder = profile.category_order || []
     const catRules = profile.category_rules || {}
+    const learnedSecs = templateInfo?.learned_deck?.sections || profile.learned_deck?.sections || []
 
     if (!useAi) {
       const rawDirect: SlideDraft[] = chosen.map((r, i) => {
         const cat = cellText(r, 'category')
         const rule: SlideCategoryRule = catRules[cat] || {}
+        // Auto-match category against learned deck sections
+        let secIdx = 0
+        if (learnedSecs.length > 1 && cat) {
+          const found = learnedSecs.findIndex((sec, si) => si > 0 && sec.title && (cat.includes(sec.title.slice(0, 2)) || sec.title.includes(cat.slice(0, 2))))
+          if (found >= 0) secIdx = found
+        }
+        const matchedSec = learnedSecs[secIdx]
         return {
           id: `slide_${Date.now()}_${i}`,
           record_id: r.record_id,
           page_num: basePage + i,
-          section_label: rule.section_label || profile.default_section || '新闻速览',
+          section_label: rule.section_label || matchedSec?.title || profile.default_section || '新闻速览',
+          section_order: secIdx,
+          divider_slide_index: rule.divider_slide || matchedSec?.divider_slide || 0,
           category: cat,
+          author: cellText(r, 'author'),
           template_slide_index: rule.template_slide || profile.template_slide_index || 1,
           card_title: cellText(r, 'title').slice(0, 22) || '未命名资讯',
           headline: cellText(r, 'title') || '未命名资讯',
@@ -379,9 +410,9 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       })
       const merged = sortQueueByCategoryOrder([...slides, ...rawDirect], catOrder, startPage)
       setSlides(merged)
-      setActiveSlideId(rawDirect[0].id)
+      setActiveSlideId(merged[0]?.id || rawDirect[0].id)
       setSelectedIds(new Set())
-      onToast(`已直接加入 ${rawDirect.length} 页（0 Token，已按分类顺序排列）`, 'success')
+      onToast(`已直接加入 ${rawDirect.length} 页（0 Token，已按原文档板块顺序排列）`, 'success')
       return
     }
 
@@ -392,17 +423,17 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         field_mapping: mapping,
         mode: genMode,
         start_page: basePage,
-        section_label: profile.default_section || '新闻速览',
+        section_label: '',
       })
       const created = res.slides || []
       const merged = sortQueueByCategoryOrder([...slides, ...created], catOrder, startPage)
       setSlides(merged)
-      if (created.length) setActiveSlideId(created[0].id)
+      if (merged.length) setActiveSlideId(merged[0].id)
       setSelectedIds(new Set())
       setLastExport(null)
       onToast(
         res.used_ai
-          ? `已 AI 加工 ${created.length} 页并按模板分类排序`
+          ? `已 AI 加工 ${created.length} 页并按原文档板块顺序排列`
           : `未配置 AI Key，已按原文导入 ${created.length} 页`,
         'success',
       )
@@ -1688,16 +1719,69 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                         <span>{hasRealTpl ? '更换 .pptx 模板' : '上传 .pptx 模板'}</span>
                       </button>
                       {hasRealTpl && (
-                        <button
-                          type="button"
-                          onClick={handleDeleteTemplate}
-                          className="px-2.5 py-1.5 rounded-[7px] bg-[#FAFBF9] border border-[#BCC9BC] text-[#B24A5C] hover:bg-[#F5E6E9]"
-                        >
-                          移除
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={uploadingTemplate}
+                            onClick={handleRelearnTemplate}
+                            className="px-2.5 py-1.5 rounded-[7px] bg-[#D5E2D5] border border-[#B4CBB4] text-[#2F6B4F] font-medium hover:bg-[#C5D8C5] flex items-center gap-1"
+                            title="重新扫描整份 .pptx 的多板块顺序、母版占位符与隐藏页"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${uploadingTemplate ? 'animate-spin' : ''}`} />
+                            <span>重新学习全文档</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDeleteTemplate}
+                            className="px-2.5 py-1.5 rounded-[7px] bg-[#FAFBF9] border border-[#BCC9BC] text-[#B24A5C] hover:bg-[#F5E6E9]"
+                          >
+                            移除
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
+
+                  {/* Whole-Deck Learned Structure Summary */}
+                  {hasRealTpl && templateInfo?.learned_deck?.sections && (
+                    <div className="p-3 rounded-[9px] bg-[#D5E2D5]/55 border border-[#B4CBB4] space-y-1.5 text-[11px] text-[#1B241E]">
+                      <div className="font-semibold text-[#2F6B4F]">
+                        已自动学习整份文档结构（原生母版：{templateInfo.learned_deck.news_layout_name || '默认'} · 隐藏页 {templateInfo.learned_deck.hidden_slides?.length || 0} 页{templateInfo.learned_deck.avatar_bank_slide ? ` · 尾页头像库 P${templateInfo.learned_deck.avatar_bank_slide} (${templateInfo.learned_deck.avatar_count || 0} 人)` : ''}）
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[#46544A]">板块顺序：</span>
+                        {templateInfo.learned_deck.sections.map((sec, si) => (
+                          <span key={sec.title + si} className="px-2 py-0.5 rounded bg-[#FAFBF9] border border-[#B4CBB4] text-[#1B241E]">
+                            {si + 1}. {sec.title}
+                            {sec.divider_slide ? ` (带原分隔页 P${sec.divider_slide})` : ''}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4 pt-1">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1B241E]">
+                          <input
+                            type="checkbox"
+                            checked={profileDraft.auto_match_avatar !== false}
+                            onChange={(e) => setProfileDraft({ ...profileDraft, auto_match_avatar: e.target.checked })}
+                            className="accent-[#3B6E52]"
+                          />
+                          <span>按录入人自动从尾页头像库克隆右上角头像与署名</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1B241E]">
+                          <input
+                            type="checkbox"
+                            checked={profileDraft.keep_middle_slides !== false}
+                            onChange={(e) => setProfileDraft({ ...profileDraft, keep_middle_slides: e.target.checked })}
+                            className="accent-[#3B6E52]"
+                          />
+                          <span>保留中间其他母版专题页</span>
+                        </label>
+                      </div>
+                      <div className="text-[#46544A]">
+                        安全提示：无论输出文件起什么名字，点「导入个人飞书」只会在<strong>你自己的个人云空间</strong>新建独立文件，绝不会覆盖或影响原共享云文档。
+                      </div>
+                    </div>
+                  )}
 
                   {hasRealTpl && templateInfo?.slides?.length ? (
                     <>

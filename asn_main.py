@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import webbrowser
@@ -14,7 +15,7 @@ from datetime import datetime
 from typing import List, Optional
 
 import uvicorn
-from fastapi import FastAPI, File, Query, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -740,6 +741,15 @@ async def api_slides_template_upload(file: UploadFile = File(...)):
 async def api_slides_template_delete():
     import asn_slides
     return JSONResponse(content=asn_slides.clear_uploaded_template())
+
+
+@app.post("/api/slides/template/relearn")
+async def api_slides_template_relearn():
+    import asn_slides
+    try:
+        return JSONResponse(content=asn_slides.relearn_active_template())
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
 
 
 @app.post("/api/slides/avatar")

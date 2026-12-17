@@ -298,6 +298,29 @@ export interface TemplateSlideInfo {
   suggested_mapping: Record<string, string>
 }
 
+export interface LearnedDeckSection {
+  order: number
+  title: string
+  layout_name: string
+  sample_slide: number
+  divider_slide: number
+  count_in_template: number
+}
+
+export interface LearnedDeckStructure {
+  news_layout_name?: string
+  primary_template_slide?: number
+  front_slides?: number[]
+  middle_fixed_slides?: number[]
+  back_slides?: number[]
+  divider_slides?: number[]
+  hidden_slides?: number[]
+  sections?: LearnedDeckSection[]
+  avatar_bank_slide?: number
+  avatar_count?: number
+  role_to_ph_idx?: Record<string, number>
+}
+
 export interface SlidesTemplateInfo {
   ok: boolean
   has_template: boolean
@@ -306,6 +329,7 @@ export interface SlidesTemplateInfo {
   width_in?: number
   height_in?: number
   slides: TemplateSlideInfo[]
+  learned_deck?: LearnedDeckStructure
   profile?: SlidesProfile
 }
 
@@ -327,9 +351,12 @@ export interface SlidesProfile {
   export_mode?: 'generated_only' | 'keep_inherent'
   keep_slides?: number[]
   insert_after_slide?: number
+  keep_middle_slides?: boolean
+  auto_match_avatar?: boolean
   slot_mappings?: Record<string, Record<string, string>>
   category_order?: string[]
   category_rules?: Record<string, SlideCategoryRule>
+  learned_deck?: LearnedDeckStructure
 }
 
 export interface BitableAttachment {
@@ -349,7 +376,10 @@ export interface SlideDraft {
   record_id: string
   page_num: number
   section_label: string
+  section_order?: number
+  divider_slide_index?: number
   category?: string
+  author?: string
   template_slide_index?: number
   card_title: string
   headline: string

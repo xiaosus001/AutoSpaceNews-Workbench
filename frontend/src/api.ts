@@ -248,6 +248,8 @@ export const api = {
   },
   deleteSlidesTemplate: () =>
     req<{ ok: boolean; profile: SlidesProfile }>('/api/slides/template', { method: 'DELETE' }),
+  relearnSlidesTemplate: () =>
+    req<SlidesTemplateInfo>('/api/slides/template/relearn', { method: 'POST' }),
   uploadSlidesAvatar: async (file: File): Promise<{ ok: boolean; filename: string; url: string; profile: SlidesProfile }> => {
     const fd = new FormData()
     fd.append('file', file)

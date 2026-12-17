@@ -600,7 +600,7 @@ async def upload_or_import_pptx(pptx_path: str, title: str = "") -> Dict[str, An
     file_name = base_title if base_title.lower().endswith(".pptx") else f"{base_title}.pptx"
     mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
-    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=60.0)) as client:
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=120.0)) as client:
         uat = await _ensure_user_token(client)
         headers = {"Authorization": f"Bearer {uat}"}
 
@@ -613,78 +613,127 @@ async def upload_or_import_pptx(pptx_path: str, title: str = "") -> Dict[str, An
         except Exception as e:
             logger.warning(f"Feishu root folder meta failed: {e}")
 
-        # Attempt 1: Native import_tasks -> slides
-        try:
-            up = await client.post(
-                f"{_FEISHU_API}/drive/v1/medias/upload_all",
-                headers=headers,
-                data={
-                    "file_name": file_name,
-                    "parent_type": "ccm_import_open",
-                    "size": str(len(raw)),
-                    "extra": json.dumps({"obj_type": "slides", "file_extension": "pptx"}),
-                },
-                files={"file": (file_name, raw, mime)},
-            )
-            up_res = up.json() if up.status_code == 200 else {}
-            if up_res.get("code") == 0:
-                ft = (up_res.get("data") or {}).get("file_token", "")
-                if ft:
-                    task_body: Dict[str, Any] = {
-                        "file_extension": "pptx",
-                        "file_token": ft,
-                        "type": "slides",
-                        "file_name": base_title,
-                        "point": {"mount_type": 1, "mount_key": root_token},
-                    }
-                    it = await client.post(f"{_FEISHU_API}/drive/v1/import_tasks", headers=headers, json=task_body)
-                    it_res = it.json() if it.status_code == 200 else {}
-                    if it_res.get("code") == 0:
-                        ticket = (it_res.get("data") or {}).get("ticket", "")
-                        for _ in range(15):
-                            await asyncio.sleep(1.2)
-                            chk = await client.get(f"{_FEISHU_API}/drive/v1/import_tasks/{ticket}", headers=headers)
-                            chk_res = chk.json() if chk.status_code == 200 else {}
-                            result = (chk_res.get("data") or {}).get("result") or {}
-                            job_status = result.get("job_status")
-                            if job_status == 0 and result.get("token"):
-                                url = result.get("url") or f"https://feishu.cn/slides/{result.get('token')}"
-                                return {
-                                    "ok": True,
-                                    "mode": "slides_imported",
-                                    "token": result.get("token"),
-                                    "url": url,
-                                    "message": "已导入至你的个人飞书云空间并转换为在线飞书幻灯片",
-                                }
-                            if job_status and job_status not in (1, 2):
-                                break
-        except Exception as e:
-            logger.info(f"Feishu slides import_tasks fallback to drive upload: {e}")
+        # Attempt 1: Native import_tasks -> slides (for <= 19MB files; larger files go via chunked Drive upload)
+        if len(raw) <= 19 * 1024 * 1024:
+            try:
+                up = await client.post(
+                    f"{_FEISHU_API}/drive/v1/medias/upload_all",
+                    headers=headers,
+                    data={
+                        "file_name": file_name,
+                        "parent_type": "ccm_import_open",
+                        "size": str(len(raw)),
+                        "extra": json.dumps({"obj_type": "slides", "file_extension": "pptx"}),
+                    },
+                    files={"file": (file_name, raw, mime)},
+                )
+                up_res = up.json() if up.status_code == 200 else {}
+                if up_res.get("code") == 0:
+                    ft = (up_res.get("data") or {}).get("file_token", "")
+                    if ft:
+                        task_body: Dict[str, Any] = {
+                            "file_extension": "pptx",
+                            "file_token": ft,
+                            "type": "slides",
+                            "file_name": base_title,
+                            "point": {"mount_type": 1, "mount_key": root_token},
+                        }
+                        it = await client.post(f"{_FEISHU_API}/drive/v1/import_tasks", headers=headers, json=task_body)
+                        it_res = it.json() if it.status_code == 200 else {}
+                        if it_res.get("code") == 0:
+                            ticket = (it_res.get("data") or {}).get("ticket", "")
+                            for _ in range(15):
+                                await asyncio.sleep(1.2)
+                                chk = await client.get(f"{_FEISHU_API}/drive/v1/import_tasks/{ticket}", headers=headers)
+                                chk_res = chk.json() if chk.status_code == 200 else {}
+                                result = (chk_res.get("data") or {}).get("result") or {}
+                                job_status = result.get("job_status")
+                                if job_status == 0 and result.get("token"):
+                                    url = result.get("url") or f"https://feishu.cn/slides/{result.get('token')}"
+                                    return {
+                                        "ok": True,
+                                        "mode": "slides_imported",
+                                        "token": result.get("token"),
+                                        "url": url,
+                                        "message": "已导入至你的个人飞书云空间并转换为在线飞书幻灯片（独立新文件，不影响原共享文档）",
+                                    }
+                                if job_status and job_status not in (1, 2):
+                                    break
+            except Exception as e:
+                logger.info(f"Feishu slides import_tasks fallback to drive upload: {e}")
 
-        # Attempt 2 (Fallback): Direct upload .pptx to personal Feishu Drive root folder
+        # Attempt 2: Upload .pptx to personal Feishu Drive root folder (supports chunked upload for > 19MB)
         if not root_token:
             raise RuntimeError("未能获取个人飞书云空间根目录，请确认应用已开启 drive:drive 权限并重新登录")
 
-        up2 = await client.post(
-            f"{_FEISHU_API}/drive/v1/files/upload_all",
-            headers=headers,
-            data={
-                "file_name": file_name,
-                "parent_type": "explorer",
-                "parent_node": root_token,
-                "size": str(len(raw)),
-            },
-            files={"file": (file_name, raw, mime)},
-        )
-        up2.raise_for_status()
-        res2 = up2.json()
-        if res2.get("code") != 0:
-            raise RuntimeError(f"上传至个人飞书云空间失败（code={res2.get('code')}）：{res2.get('msg', '')}")
-        ft2 = (res2.get("data") or {}).get("file_token", "")
+        if len(raw) <= 19 * 1024 * 1024:
+            up2 = await client.post(
+                f"{_FEISHU_API}/drive/v1/files/upload_all",
+                headers=headers,
+                data={
+                    "file_name": file_name,
+                    "parent_type": "explorer",
+                    "parent_node": root_token,
+                    "size": str(len(raw)),
+                },
+                files={"file": (file_name, raw, mime)},
+            )
+            up2.raise_for_status()
+            res2 = up2.json()
+            if res2.get("code") != 0:
+                raise RuntimeError(f"上传至个人飞书云空间失败（code={res2.get('code')}）：{res2.get('msg', '')}")
+            ft2 = (res2.get("data") or {}).get("file_token", "")
+        else:
+            # Chunked upload (upload_prepare -> upload_part -> upload_finish)
+            prep = await client.post(
+                f"{_FEISHU_API}/drive/v1/files/upload_prepare",
+                headers=headers,
+                json={
+                    "file_name": file_name,
+                    "parent_type": "explorer",
+                    "parent_node": root_token,
+                    "size": len(raw),
+                },
+            )
+            prep.raise_for_status()
+            prep_res = prep.json()
+            if prep_res.get("code") != 0:
+                raise RuntimeError(f"分片上传初始化失败（code={prep_res.get('code')}）：{prep_res.get('msg', '')}")
+            pdata = prep_res.get("data") or {}
+            upload_id = pdata.get("upload_id", "")
+            block_size = int(pdata.get("block_size") or (4 * 1024 * 1024))
+            block_num = int(pdata.get("block_num") or ((len(raw) + block_size - 1) // block_size))
+            for seq in range(block_num):
+                chunk = raw[seq * block_size : (seq + 1) * block_size]
+                pr = await client.post(
+                    f"{_FEISHU_API}/drive/v1/files/upload_part",
+                    headers=headers,
+                    data={
+                        "upload_id": upload_id,
+                        "seq": str(seq),
+                        "size": str(len(chunk)),
+                    },
+                    files={"file": (file_name, chunk, "application/octet-stream")},
+                )
+                pr.raise_for_status()
+                pr_res = pr.json()
+                if pr_res.get("code") != 0:
+                    raise RuntimeError(f"分片 {seq + 1}/{block_num} 上传失败：{pr_res.get('msg', '')}")
+            fin = await client.post(
+                f"{_FEISHU_API}/drive/v1/files/upload_finish",
+                headers=headers,
+                json={"upload_id": upload_id, "block_num": block_num},
+            )
+            fin.raise_for_status()
+            fin_res = fin.json()
+            if fin_res.get("code") != 0:
+                raise RuntimeError(f"分片上传合并失败（code={fin_res.get('code')}）：{fin_res.get('msg', '')}")
+            ft2 = (fin_res.get("data") or {}).get("file_token", "")
+
         return {
             "ok": True,
             "mode": "drive_pptx",
             "token": ft2,
             "url": f"https://feishu.cn/file/{ft2}",
-            "message": "已将 .pptx 上传至你的个人飞书云空间，打开后可点击转为在线幻灯片并复制页面",
+            "message": "已将 .pptx 上传至你的个人飞书云空间（全新独立文件，不影响原共享文档），打开后可一键转为在线幻灯片",
         }

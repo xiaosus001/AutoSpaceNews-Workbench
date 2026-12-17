@@ -1,9 +1,8 @@
 """
 ASN 2.5 - 独立 PPT 工坊引擎（asn_slides.py）
-- 严格支持真实 .pptx 模板深度 XML 克隆：100% 原样保留模板的母版、字体族、字色、阴影、圆角、线条、Logo 与隐藏页
-- 纯动态 Schema 适配：不硬编码任何私有表格列名、团队名、分类名、品牌或链接
-- 所有个人模板文件与配置均保存在 data/（已被 .gitignore 忽略，绝不进入公开仓库）
-- 支持动态分类排序规则 + 手动微调顺序 + AI 精炼/原文标重点双模式
+- 全文档结构自动学习：扫描整份真实 .pptx（所有页 + 母版 Layout 占位符 + 隐藏页 show="false"/"0" + 分隔页 + 尾页头像库）
+- 原生母版保真渲染：直接基于真实 .pptx 的原生 SlideLayout 创建新页，100% 沿用母版字体族、渐变/纯色字色、阴影卡片、分隔线与原生图片占位符
+- 纯动态 Schema 适配：不硬编码任何私有表格列名、团队名、分类名、成员名或链接；所有模板与学习结果仅存本地 data/（.gitignore 忽略）
 """
 import copy
 import io
@@ -40,8 +39,6 @@ SLIDES_TEMPLATE_DIR = os.path.join(config.DATA_DIR, "slide_templates")
 ACTIVE_TEMPLATE_PATH = os.path.join(SLIDES_TEMPLATE_DIR, "active_template.pptx")
 
 _R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
-_P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 
 DEFAULT_PROFILE: Dict[str, Any] = {
     "creator_name": "",
@@ -64,15 +61,18 @@ DEFAULT_PROFILE: Dict[str, Any] = {
         "images": "",
         "url": "",
     },
-    # 真实 .pptx 模板配置（仅存本地 data/，不进 Git）
+    # 真实 .pptx 模板与全文档学习配置（仅存本地 data/，绝不进 Git）
     "template_name": "",
-    "template_slide_index": 1,       # 默认新闻模板页（1-based）
-    "export_mode": "generated_only", # generated_only | keep_inherent
-    "keep_slides": [],               # 保留的固有页（1-based，含隐藏页/封面/尾页）
-    "insert_after_slide": 0,         # keep_inherent 模式下新页面插在哪一固有页之后（0 表示最前）
-    "slot_mappings": {},             # { "<slide_idx>": { "card_title": "s2/s1", ... } }
-    "category_order": [],            # 动态分类排序顺序（排前面的先出，排后面的在后）
-    "category_rules": {},            # { "<category>": { "template_slide": 1, "divider_slide": 0, "section_label": "" } }
+    "template_slide_index": 1,
+    "export_mode": "keep_inherent",   # 默认按全文档结构输出（保留固有/隐藏页 + 自动插入新板块），可切换 generated_only
+    "keep_slides": [],
+    "insert_after_slide": 0,
+    "keep_middle_slides": True,
+    "auto_match_avatar": True,
+    "slot_mappings": {},
+    "category_order": [],
+    "category_rules": {},
+    "learned_deck": {},               # 运行时从用户 .pptx 自动学出的板块顺序/固有页/分隔页/母版信息
 }
 
 
@@ -86,6 +86,11 @@ def _ensure_dirs() -> None:
 
 def has_active_template() -> bool:
     return os.path.exists(ACTIVE_TEMPLATE_PATH) and os.path.getsize(ACTIVE_TEMPLATE_PATH) > 0
+
+
+def _is_slide_hidden(slide) -> bool:
+    val = (slide._element.get("show") or "").strip().lower()
+    return val in ("0", "false")
 
 
 def load_profile() -> Dict[str, Any]:
@@ -125,9 +130,12 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
         "export_mode",
         "keep_slides",
         "insert_after_slide",
+        "keep_middle_slides",
+        "auto_match_avatar",
         "slot_mappings",
         "category_order",
         "category_rules",
+        "learned_deck",
     ):
         if key in patch and patch[key] is not None:
             prof[key] = patch[key]
@@ -135,17 +143,15 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
         prof["field_mapping"].update(patch["field_mapping"])
     prof["min_font_pt"] = max(14, min(28, int(prof.get("min_font_pt") or 20)))
     if prof.get("export_mode") not in ("generated_only", "keep_inherent"):
-        prof["export_mode"] = "generated_only"
+        prof["export_mode"] = "keep_inherent"
     if not isinstance(prof.get("section_presets"), list) or not prof["section_presets"]:
         prof["section_presets"] = list(DEFAULT_PROFILE["section_presets"])
-    if not isinstance(prof.get("keep_slides"), list):
-        prof["keep_slides"] = []
-    if not isinstance(prof.get("slot_mappings"), dict):
-        prof["slot_mappings"] = {}
-    if not isinstance(prof.get("category_order"), list):
-        prof["category_order"] = []
-    if not isinstance(prof.get("category_rules"), dict):
-        prof["category_rules"] = {}
+    for lk in ("keep_slides", "category_order"):
+        if not isinstance(prof.get(lk), list):
+            prof[lk] = []
+    for dk in ("slot_mappings", "category_rules", "learned_deck"):
+        if not isinstance(prof.get(dk), dict):
+            prof[dk] = {}
 
     prof.pop("has_template", None)
     _ensure_dirs()
@@ -156,11 +162,10 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 真实 .pptx 模板上传、深度扫描与槽位推断
+# 母版占位符解析 & 全文档结构自动学习
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _get_group_transform(grp_el) -> Tuple[float, float, float, float, float, float]:
-    """返回 (off_x, off_y, ext_cx, ext_cy, chOff_x, chOff_y, scale_x, scale_y) 用于换算组内绝对坐标"""
     grpSpPr = grp_el.find(qn("p:grpSpPr"))
     if grpSpPr is None:
         return 0.0, 0.0, 0.0, 0.0, 1.0, 1.0
@@ -184,15 +189,55 @@ def _get_group_transform(grp_el) -> Tuple[float, float, float, float, float, flo
     return ox, oy, cox, coy, sx, sy
 
 
+def _layout_placeholder_meta(slide_layout) -> Dict[int, Dict[str, Any]]:
+    """读取母版 SlideLayout 上所有占位符的提示文案、字体名与字号（按 ph.idx 索引）"""
+    meta: Dict[int, Dict[str, Any]] = {}
+    if slide_layout is None:
+        return meta
+    for ph in slide_layout.placeholders:
+        try:
+            pidx = int(ph.placeholder_format.idx)
+            ptype = int(ph.placeholder_format.type)
+        except Exception:
+            continue
+        prompt_txt = ""
+        font_name = ""
+        font_pt: Optional[float] = None
+        if getattr(ph, "has_text_frame", False):
+            prompt_txt = (ph.text_frame.text or "").strip()
+            rpr = ph.text_frame._txBody.find(".//" + qn("a:rPr"))
+            if rpr is None:
+                rpr = ph.text_frame._txBody.find(".//" + qn("a:defRPr"))
+            if rpr is not None:
+                sz = rpr.get("sz")
+                if sz and sz.isdigit():
+                    font_pt = round(int(sz) / 100.0, 1)
+                for tag in ("a:ea", "a:latin"):
+                    el = rpr.find(qn(tag))
+                    if el is not None and el.get("typeface"):
+                        font_name = el.get("typeface")
+                        break
+        meta[pidx] = {
+            "ph_idx": pidx,
+            "ph_type": ptype,
+            "prompt": prompt_txt,
+            "font_name": font_name,
+            "font_pt": font_pt,
+        }
+    return meta
+
+
 def _collect_slide_shapes(
     shapes,
     slide_w: float,
     slide_h: float,
+    layout_ph_map: Optional[Dict[int, Dict[str, Any]]] = None,
     prefix: str = "",
     tx: Tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
 ) -> List[Dict[str, Any]]:
-    """递归扫描幻灯片上所有形状（含组合图形 <p:grpSp>），返回标准化槽位列表"""
+    """递归扫描幻灯片上所有形状，并与母版 Layout 占位符提示文本/字体关联"""
     ox_acc, oy_acc, sx_acc, sy_acc = tx
+    lmap = layout_ph_map or {}
     items: List[Dict[str, Any]] = []
     for idx, sh in enumerate(shapes):
         key = f"{prefix}/s{idx}" if prefix else f"s{idx}"
@@ -213,9 +258,9 @@ def _collect_slide_shapes(
             gox, goy, gcox, gcoy, gsx, gsy = _get_group_transform(sh._element)
             new_ox = ox_acc + (gox - gcox * gsx) * sx_acc
             new_oy = oy_acc + (goy - gcoy * gsy) * sy_acc
-            new_sx = sx_acc * gsx
-            new_sy = sy_acc * gsy
-            items.extend(_collect_slide_shapes(sh.shapes, slide_w, slide_h, prefix=key, tx=(new_ox, new_oy, new_sx, new_sy)))
+            items.extend(
+                _collect_slide_shapes(sh.shapes, slide_w, slide_h, lmap, prefix=key, tx=(new_ox, new_oy, sx_acc * gsx, sy_acc * gsy))
+            )
             continue
 
         left_pct = round(max(0.0, min(100.0, abs_l / max(slide_w, 1) * 100.0)), 1)
@@ -223,17 +268,28 @@ def _collect_slide_shapes(
         width_pct = round(max(0.0, min(100.0, abs_w / max(slide_w, 1) * 100.0)), 1)
         height_pct = round(max(0.0, min(100.0, abs_h / max(slide_h, 1) * 100.0)), 1)
 
-        is_pic = sh.shape_type == MSO_SHAPE_TYPE.PICTURE
-        is_pic_ph = False
+        ph_idx: Optional[int] = None
+        ph_type: Optional[int] = None
+        layout_prompt = ""
+        layout_font = ""
+        layout_pt: Optional[float] = None
         try:
-            if sh.is_placeholder and sh.placeholder_format.type == 18:
-                is_pic_ph = True
+            if sh.is_placeholder:
+                ph_idx = int(sh.placeholder_format.idx)
+                ph_type = int(sh.placeholder_format.type)
+                lm = lmap.get(ph_idx) or {}
+                layout_prompt = lm.get("prompt", "")
+                layout_font = lm.get("font_name", "")
+                layout_pt = lm.get("font_pt")
         except Exception:
             pass
 
+        is_pic = sh.shape_type == MSO_SHAPE_TYPE.PICTURE
+        is_pic_ph = ph_type == 18
+
         text = ""
-        font_name = ""
-        font_pt: Optional[float] = None
+        font_name = layout_font
+        font_pt = layout_pt
         run_count = 0
         if getattr(sh, "has_text_frame", False):
             try:
@@ -242,15 +298,15 @@ def _collect_slide_shapes(
                     for r in p.runs:
                         if (r.text or "").strip():
                             run_count += 1
-                            if not font_name and r.font.name:
+                            if r.font.name:
                                 font_name = r.font.name
-                            if font_pt is None and r.font.size is not None:
+                            if r.font.size is not None:
                                 font_pt = round(r.font.size.pt, 1)
             except Exception:
                 pass
 
-        # Identify whether a rectangle/shape is an image placeholder by generic label
-        low_txt = text.lower().strip()
+        label_text = text or layout_prompt
+        low_txt = label_text.lower().strip()
         is_labeled_img_box = (
             not is_pic
             and width_pct >= 12
@@ -263,21 +319,25 @@ def _collect_slide_shapes(
                 "key": key,
                 "kind": "image",
                 "is_pic": is_pic,
+                "ph_idx": ph_idx,
                 "name": getattr(sh, "name", "") or key,
-                "text": text[:60],
+                "text": label_text[:60],
+                "layout_prompt": layout_prompt[:60],
                 "left_pct": left_pct,
                 "top_pct": top_pct,
                 "width_pct": width_pct,
                 "height_pct": height_pct,
                 "abs_box": [int(abs_l), int(abs_t), int(abs_w), int(abs_h)],
             })
-        elif getattr(sh, "has_text_frame", False) and (text or (width_pct >= 8 and height_pct >= 3)):
+        elif getattr(sh, "has_text_frame", False) and (label_text or ph_idx is not None or (width_pct >= 8 and height_pct >= 3)):
             items.append({
                 "key": key,
                 "kind": "text",
                 "is_pic": False,
+                "ph_idx": ph_idx,
                 "name": getattr(sh, "name", "") or key,
                 "text": text[:120],
+                "layout_prompt": layout_prompt[:80],
                 "font_name": font_name,
                 "font_pt": font_pt,
                 "run_count": run_count,
@@ -291,7 +351,10 @@ def _collect_slide_shapes(
 
 
 def suggest_slot_mapping(shapes: List[Dict[str, Any]]) -> Dict[str, str]:
-    """根据通用占位词和几何位置自动推断各角色对应的模板槽位（零私密硬编码）"""
+    """
+    结合母版 Layout 占位符提示词（layout_prompt）+ 严格从上到下几何位置，精准匹配所有槽位。
+    （彻底解决之前空占位页把短标题/评价互换、或把正文误判为标题的问题）
+    """
     mapping: Dict[str, str] = {
         "section_label": "",
         "card_title": "",
@@ -306,8 +369,15 @@ def suggest_slot_mapping(shapes: List[Dict[str, Any]]) -> Dict[str, str]:
     }
     used = set()
 
-    text_shapes = [s for s in shapes if s.get("kind") == "text"]
+    # Sort text shapes strictly top-to-bottom, left-to-right so geometry fallbacks are deterministic
+    text_shapes = sorted(
+        [s for s in shapes if s.get("kind") == "text"],
+        key=lambda s: (s.get("top_pct", 0), s.get("left_pct", 0)),
+    )
     img_shapes = [s for s in shapes if s.get("kind") == "image"]
+
+    def hint(s: Dict[str, Any]) -> str:
+        return (s.get("layout_prompt") or s.get("text") or "").strip()
 
     def pick(role: str, pred) -> None:
         if mapping[role]:
@@ -320,59 +390,237 @@ def suggest_slot_mapping(shapes: List[Dict[str, Any]]) -> Dict[str, str]:
                 used.add(s["key"])
                 return
 
-    # 1. Explicit generic placeholder text matches
-    pick("section_label", lambda s: s["top_pct"] < 14 and s["left_pct"] < 45 and bool(s.get("text")))
-    pick("company", lambda s: any(k in (s.get("text") or "") for k in ("公司", "机构", "单位", "Company", "Org")) and s["left_pct"] < 42)
-    pick("date", lambda s: any(k in (s.get("text") or "") for k in ("日期", "时间", "Date")) or bool(re.search(r"20\d{2}[./-]\d{1,2}[./-]\d{1,2}", s.get("text") or "")))
-    pick("page_num", lambda s: any(k in (s.get("text") or "") for k in ("页码", "编号", "Page")) or (s["left_pct"] >= 18 and s["left_pct"] < 42 and s["top_pct"] >= 68 and (s.get("text") or "").strip().isdigit()))
-    pick("commentary", lambda s: any(k in (s.get("text") or "") for k in ("评价", "点评", "短评", "批注", "Comment")))
-    pick("body", lambda s: any(k in (s.get("text") or "") for k in ("内容", "正文", "摘要", "Body", "Content")) and s["left_pct"] >= 32)
-    pick("headline", lambda s: any(k in (s.get("text") or "") for k in ("标题", "Title", "Headline")) and s["left_pct"] >= 32 and s["top_pct"] < 38)
-    pick("card_title", lambda s: any(k in (s.get("text") or "") for k in ("标题", "Title")) and s["left_pct"] < 40 and s["top_pct"] >= 35)
+    # 1. Top-left header (strictly left < 20% AND top < 12%)
+    pick("section_label", lambda s: s["top_pct"] < 12 and s["left_pct"] < 20 and bool(hint(s)))
 
-    # 2. Geometric fallbacks for two-column news card layouts
-    pick("headline", lambda s: s["left_pct"] >= 32 and 12 <= s["top_pct"] <= 34 and s["width_pct"] >= 25)
-    pick("body", lambda s: s["left_pct"] >= 32 and s["top_pct"] >= 22 and s["width_pct"] >= 30 and s["height_pct"] >= 18)
-    pick("card_title", lambda s: s["left_pct"] < 38 and 35 <= s["top_pct"] <= 68 and s["width_pct"] >= 12)
-    pick("commentary", lambda s: s["left_pct"] < 38 and 45 <= s["top_pct"] <= 80 and s["width_pct"] >= 12)
-    pick("company", lambda s: s["left_pct"] < 28 and s["top_pct"] >= 68)
-    pick("date", lambda s: s["left_pct"] < 30 and s["top_pct"] >= 74)
+    # 2. Layout prompt & explicit generic keyword matches
+    pick("commentary", lambda s: any(k in hint(s) for k in ("评价", "点评", "短评", "批注", "Comment")))
+    pick("company", lambda s: any(k in hint(s) for k in ("公司", "机构", "单位", "Company", "Org")) and s["left_pct"] < 35)
+    pick("date", lambda s: any(k in hint(s) for k in ("日期", "时间", "Date")) or bool(re.search(r"20\d{2}[./-]\d{1,2}[./-]\d{1,2}", hint(s))))
+    pick("page_num", lambda s: any(k in hint(s) for k in ("页码", "编号", "Page")) or (15 <= s["left_pct"] <= 38 and s["top_pct"] >= 75 and hint(s).isdigit()))
+    pick("body", lambda s: any(k in hint(s) for k in ("内容", "正文", "摘要", "Body", "Content")) and s["left_pct"] >= 28)
+    pick("headline", lambda s: any(k in hint(s) for k in ("标题", "Title", "Headline")) and s["left_pct"] >= 28 and s["top_pct"] < 35)
+    pick("card_title", lambda s: any(k in hint(s) for k in ("标题", "Title")) and s["left_pct"] < 32 and s["top_pct"] >= 35)
 
-    # 3. Images: exclude tiny top-right avatar/logo (< 8% width & top < 14%)
+    # 3. Clean top-to-bottom geometric fallbacks
+    pick("section_label", lambda s: s["top_pct"] < 12 and s["left_pct"] < 20)
+    pick("headline", lambda s: s["left_pct"] >= 28 and 10 <= s["top_pct"] <= 28 and s["width_pct"] >= 24)
+    pick("body", lambda s: s["left_pct"] >= 28 and s["top_pct"] >= 20 and s["width_pct"] >= 22 and s["height_pct"] >= 20)
+    pick("card_title", lambda s: s["left_pct"] < 20 and 45 <= s["top_pct"] <= 64)
+    pick("commentary", lambda s: s["left_pct"] < 20 and 62 <= s["top_pct"] <= 80)
+    pick("company", lambda s: s["left_pct"] < 20 and 78 <= s["top_pct"] <= 88)
+    pick("date", lambda s: s["left_pct"] < 20 and s["top_pct"] >= 86)
+    pick("page_num", lambda s: 15 <= s["left_pct"] <= 36 and s["top_pct"] >= 75 and s["width_pct"] <= 18)
+
+    # 4. Images (prefer native picture placeholder in left card first)
     content_imgs = [
         s for s in img_shapes
         if not (s["top_pct"] < 14 and s["width_pct"] < 10 and s["height_pct"] < 14)
         and not (s["width_pct"] > 90 and s["height_pct"] > 90)
     ]
-    content_imgs.sort(key=lambda s: (0 if s["left_pct"] < 38 else 1, s["top_pct"], s["left_pct"]))
+    content_imgs.sort(
+        key=lambda s: (
+            0 if s.get("ph_idx") is not None and s["left_pct"] < 35 else (1 if s["left_pct"] < 35 else 2),
+            s["top_pct"],
+            s["left_pct"],
+        )
+    )
     if content_imgs:
         mapping["lead_image"] = content_imgs[0]["key"]
     if len(content_imgs) >= 2:
-        right_imgs = [s for s in content_imgs[1:] if s["left_pct"] >= 32]
+        right_imgs = [s for s in content_imgs[1:] if s["left_pct"] >= 28]
         mapping["extra_image"] = right_imgs[0]["key"] if right_imgs else content_imgs[1]["key"]
 
     return mapping
 
 
+def _extract_avatar_bank_pairs(slide, slide_w: float, slide_h: float) -> List[Dict[str, Any]]:
+    """从隐藏头像库页动态配对（圆形头像图片 + 正下方昵称文本框），零硬编码人名"""
+    pics = []
+    texts = []
+    for i, sh in enumerate(slide.shapes):
+        try:
+            cx = (float(sh.left) + float(sh.width) / 2.0) / max(slide_w, 1) * 100.0
+            cy = (float(sh.top) + float(sh.height) / 2.0) / max(slide_h, 1) * 100.0
+            wp = float(sh.width) / max(slide_w, 1) * 100.0
+            hp = float(sh.height) / max(slide_h, 1) * 100.0
+        except Exception:
+            continue
+        if sh.shape_type == MSO_SHAPE_TYPE.PICTURE and wp <= 12 and hp <= 18:
+            pics.append({"idx": i, "cx": cx, "cy": cy})
+        elif getattr(sh, "has_text_frame", False) and not sh.is_placeholder:
+            txt = (sh.text_frame.text or "").strip()
+            if txt and len(txt) <= 24:
+                texts.append({"idx": i, "cx": cx, "cy": cy, "name": txt})
+
+    pairs = []
+    used_pics = set()
+    for t in texts:
+        best_p = None
+        best_d = 999.0
+        for p in pics:
+            if p["idx"] in used_pics:
+                continue
+            # Picture sits directly above or near the nickname text
+            dx = abs(p["cx"] - t["cx"])
+            dy = t["cy"] - p["cy"]
+            if dx <= 12.0 and -4.0 <= dy <= 16.0:
+                d = math.hypot(dx, dy)
+                if d < best_d:
+                    best_d = d
+                    best_p = p
+        if best_p is not None:
+            used_pics.add(best_p["idx"])
+            pairs.append({"name": t["name"], "pic_idx": best_p["idx"], "text_idx": t["idx"]})
+    return pairs
+
+
+def _learn_deck_structure(prs: Presentation, slides_info: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    全文档自动学习：识别整份 .pptx 的固有前页、隐藏模板页、主新闻母版、
+    多板块先后顺序与分隔页、中间其他母版页、尾页与隐藏头像库。
+    """
+    total = len(slides_info)
+    if total == 0:
+        return {}
+
+    # 1. Identify primary news layout (most frequent layout among visible slides with >= 4 text shapes)
+    layout_counts: Dict[str, int] = {}
+    for s in slides_info:
+        if not s["hidden"] and s["text_count"] >= 4 and s["layout_name"]:
+            layout_counts[s["layout_name"]] = layout_counts.get(s["layout_name"], 0) + 1
+    news_layout = max(layout_counts, key=lambda k: layout_counts[k]) if layout_counts else (slides_info[0]["layout_name"] or "")
+
+    # Helper: extract top-left section header text from a slide
+    def _slide_header_text(s: Dict[str, Any]) -> str:
+        cands = [
+            sh for sh in s["shapes"]
+            if sh["kind"] == "text" and sh["top_pct"] < 12 and sh["left_pct"] < 20 and (sh.get("text") or "").strip()
+        ]
+        if cands:
+            return cands[0]["text"].strip()
+        # Fallback to layout prompt of top-left placeholder
+        cands2 = [
+            sh for sh in s["shapes"]
+            if sh["kind"] == "text" and sh["top_pct"] < 12 and sh["left_pct"] < 20 and (sh.get("layout_prompt") or "").strip()
+        ]
+        return cands2[0]["layout_prompt"].strip() if cands2 else ""
+
+    # 2. Classify visible news slides vs front/back/middle fixed slides
+    news_indices = [s["index"] for s in slides_info if not s["hidden"] and s["layout_name"] == news_layout]
+    first_news = news_indices[0] if news_indices else (total + 1)
+    last_news = news_indices[-1] if news_indices else 0
+
+    front_slides = [s["index"] for s in slides_info if s["index"] < first_news]
+    back_slides = [s["index"] for s in slides_info if s["index"] > last_news]
+
+    # Pick cleanest template slide for news_layout (prefer hidden slide on news_layout if exists, else first news slide)
+    hidden_news_tpl = next((s["index"] for s in slides_info if s["hidden"] and s["layout_name"] == news_layout), None)
+    primary_template_slide = hidden_news_tpl or (news_indices[0] if news_indices else 1)
+
+    # 3. Walk news slides in page order to discover distinct sections + preceding divider slides
+    sections: List[Dict[str, Any]] = []
+    seen_sec_titles: Dict[str, int] = {}
+    divider_indices = set()
+
+    for idx_pos, sidx in enumerate(news_indices):
+        s_meta = slides_info[sidx - 1]
+        hdr = _slide_header_text(s_meta)
+        # Strip parenthetical notes like （模板页）
+        clean_hdr = re.sub(r"[（(][^）)]*[）)]", "", hdr).strip() or f"板块{len(sections) + 1}"
+        if clean_hdr not in seen_sec_titles:
+            # Check if the slide immediately before this new section is a non-news divider slide
+            div_idx = 0
+            if sidx > first_news:
+                prev_s = slides_info[sidx - 2]
+                if not prev_s["hidden"] and prev_s["layout_name"] != news_layout and prev_s["text_count"] <= 3:
+                    div_idx = prev_s["index"]
+                    divider_indices.add(div_idx)
+            seen_sec_titles[clean_hdr] = len(sections)
+            sections.append({
+                "order": len(sections),
+                "title": clean_hdr,
+                "layout_name": news_layout,
+                "sample_slide": sidx,
+                "divider_slide": div_idx,
+                "count_in_template": 1,
+            })
+        else:
+            sections[seen_sec_titles[clean_hdr]]["count_in_template"] += 1
+
+    # 4. Middle fixed slides (between first_news and last_news, not on news_layout, and not a section divider)
+    middle_fixed_slides = [
+        s["index"]
+        for s in slides_info
+        if first_news < s["index"] < last_news
+        and not s["hidden"]
+        and s["layout_name"] != news_layout
+        and s["index"] not in divider_indices
+    ]
+
+    # 5. Detect hidden avatar bank slide (hidden slide with >= 4 pics & >= 4 textboxes)
+    avatar_bank_slide = 0
+    avatar_names: List[str] = []
+    for s in reversed(slides_info):
+        if s["hidden"] and s["image_count"] >= 4 and s["text_count"] >= 4:
+            pairs = _extract_avatar_bank_pairs(prs.slides[s["index"] - 1], float(prs.slide_width), float(prs.slide_height))
+            if len(pairs) >= 3:
+                avatar_bank_slide = s["index"]
+                avatar_names = [p["name"] for p in pairs]
+                break
+
+    # 6. Learn native Layout placeholder -> role mapping directly from primary news layout
+    tpl_slide_meta = slides_info[primary_template_slide - 1]
+    layout_slot_map = suggest_slot_mapping(tpl_slide_meta["shapes"])
+    # Also map role -> placeholder idx for 100% native layout filling
+    key_to_ph = {sh["key"]: sh.get("ph_idx") for sh in tpl_slide_meta["shapes"]}
+    role_to_ph_idx = {
+        role: key_to_ph[sk]
+        for role, sk in layout_slot_map.items()
+        if sk and key_to_ph.get(sk) is not None
+    }
+
+    return {
+        "news_layout_name": news_layout,
+        "primary_template_slide": primary_template_slide,
+        "front_slides": front_slides,
+        "middle_fixed_slides": middle_fixed_slides,
+        "back_slides": back_slides,
+        "divider_slides": sorted(divider_indices),
+        "hidden_slides": [s["index"] for s in slides_info if s["hidden"]],
+        "sections": sections,
+        "avatar_bank_slide": avatar_bank_slide,
+        "avatar_count": len(avatar_names),
+        "role_to_ph_idx": role_to_ph_idx,
+        "layout_slot_map": layout_slot_map,
+    }
+
+
 def inspect_template(pptx_path: str = ACTIVE_TEMPLATE_PATH) -> Dict[str, Any]:
-    """扫描已上传的真实 .pptx 模板，返回所有页面元数据（含隐藏页标记）与形状槽位"""
+    """扫描已上传的真实 .pptx 模板，返回所有页面元数据（含准确隐藏页标记）与全文档学习结构"""
     if not os.path.exists(pptx_path):
-        return {"ok": True, "has_template": False, "slide_count": 0, "slides": []}
+        return {"ok": True, "has_template": False, "slide_count": 0, "slides": [], "learned_deck": {}}
 
     prs = Presentation(pptx_path)
     slide_w = float(prs.slide_width)
     slide_h = float(prs.slide_height)
+    layout_cache: Dict[str, Dict[int, Dict[str, Any]]] = {}
     slides_info: List[Dict[str, Any]] = []
 
     for i, slide in enumerate(prs.slides, 1):
-        is_hidden = slide._element.get("show") == "0"
-        shapes = _collect_slide_shapes(slide.shapes, slide_w, slide_h)
+        is_hidden = _is_slide_hidden(slide)
+        lname = getattr(slide.slide_layout, "name", "") or ""
+        if lname not in layout_cache:
+            layout_cache[lname] = _layout_placeholder_meta(slide.slide_layout)
+        shapes = _collect_slide_shapes(slide.shapes, slide_w, slide_h, layout_cache[lname])
         texts = [s["text"].replace("\n", " ").strip() for s in shapes if s["kind"] == "text" and s.get("text")]
+        if not texts:
+            texts = [s["layout_prompt"].replace("\n", " ").strip() for s in shapes if s["kind"] == "text" and s.get("layout_prompt")]
         summary = " · ".join(t[:24] for t in texts[:3]) if texts else "(空白/纯图页)"
         slides_info.append({
             "index": i,
             "hidden": is_hidden,
-            "layout_name": getattr(slide.slide_layout, "name", "") or "",
+            "layout_name": lname,
             "summary": summary[:84],
             "text_count": sum(1 for s in shapes if s["kind"] == "text"),
             "image_count": sum(1 for s in shapes if s["kind"] == "image"),
@@ -380,6 +628,7 @@ def inspect_template(pptx_path: str = ACTIVE_TEMPLATE_PATH) -> Dict[str, Any]:
             "suggested_mapping": suggest_slot_mapping(shapes),
         })
 
+    learned = _learn_deck_structure(prs, slides_info)
     prof = load_profile()
     return {
         "ok": True,
@@ -389,15 +638,58 @@ def inspect_template(pptx_path: str = ACTIVE_TEMPLATE_PATH) -> Dict[str, Any]:
         "width_in": round(slide_w / 914400.0, 2),
         "height_in": round(slide_h / 914400.0, 2),
         "slides": slides_info,
+        "learned_deck": learned,
     }
 
 
+def _apply_learned_defaults(info: Dict[str, Any], template_name: str = "") -> Dict[str, Any]:
+    """根据全文档自动学习结果，自动初始化固有页、模板页、精准槽位映射与板块预设"""
+    learned = info.get("learned_deck") or {}
+    slides_list = info.get("slides") or []
+    prof = load_profile()
+
+    tpl_idx = int(learned.get("primary_template_slide") or 1)
+    front_slides = list(learned.get("front_slides") or [])
+    mid_slides = list(learned.get("middle_fixed_slides") or [])
+    back_slides = list(learned.get("back_slides") or [])
+    keep_all = sorted(set(front_slides + mid_slides + back_slides))
+    insert_after = max(front_slides) if front_slides else 0
+
+    slot_mappings = dict(prof.get("slot_mappings") or {})
+    if slides_list and 1 <= tpl_idx <= len(slides_list):
+        slot_mappings[str(tpl_idx)] = slides_list[tpl_idx - 1]["suggested_mapping"]
+
+    sec_titles = [s["title"] for s in (learned.get("sections") or []) if s.get("title")]
+    patch: Dict[str, Any] = {
+        "template_slide_index": tpl_idx,
+        "export_mode": "keep_inherent" if keep_all else "generated_only",
+        "keep_slides": keep_all,
+        "insert_after_slide": insert_after,
+        "slot_mappings": slot_mappings,
+        "learned_deck": learned,
+    }
+    if template_name:
+        patch["template_name"] = template_name
+    if sec_titles:
+        patch["section_presets"] = sec_titles
+        patch["default_section"] = sec_titles[0]
+
+    new_prof = save_profile(patch)
+    return {**info, "profile": new_prof}
+
+
+def relearn_active_template() -> Dict[str, Any]:
+    """对已上传的本地 .pptx 重新执行全文档结构学习并刷新默认映射"""
+    if not has_active_template():
+        raise RuntimeError("尚未上传本地 .pptx 模板")
+    info = inspect_template(ACTIVE_TEMPLATE_PATH)
+    return _apply_learned_defaults(info)
+
+
 def save_uploaded_template(raw: bytes, filename: str = "template.pptx") -> Dict[str, Any]:
-    """校验并保存用户上传的真实 .pptx 模板至本地 data/slide_templates/（不进 Git）"""
     _ensure_dirs()
-    if not raw or len(raw) > 120 * 1024 * 1024:
-        raise RuntimeError("模板文件无效或超过 120MB 限制")
-    # Validate readable PPTX
+    if not raw or len(raw) > 200 * 1024 * 1024:
+        raise RuntimeError("模板文件无效或超过 200MB 限制")
     try:
         prs = Presentation(io.BytesIO(raw))
         if len(prs.slides) == 0:
@@ -409,38 +701,13 @@ def save_uploaded_template(raw: bytes, filename: str = "template.pptx") -> Dict[
         f.write(raw)
 
     info = inspect_template(ACTIVE_TEMPLATE_PATH)
-    slides_list = info.get("slides") or []
-
-    # Auto-detect sensible defaults without hardcoding any private names
-    prof = load_profile()
-    hidden_idxs = [s["index"] for s in slides_list if s.get("hidden")]
-    default_tpl_idx = prof.get("template_slide_index") or 1
-    if default_tpl_idx < 1 or default_tpl_idx > len(slides_list):
-        default_tpl_idx = 1
-
-    # Seed slot mapping for default template slide if not configured yet
-    slot_mappings = dict(prof.get("slot_mappings") or {})
-    if str(default_tpl_idx) not in slot_mappings and slides_list:
-        slot_mappings[str(default_tpl_idx)] = slides_list[default_tpl_idx - 1]["suggested_mapping"]
-
-    # Default keep_slides: preserve all hidden slides automatically if empty
-    keep_slides = [x for x in (prof.get("keep_slides") or []) if 1 <= int(x) <= len(slides_list)]
-    if not keep_slides:
-        keep_slides = list(hidden_idxs)
-
-    save_profile({
-        "template_name": os.path.basename(filename or "template.pptx"),
-        "template_slide_index": default_tpl_idx,
-        "keep_slides": keep_slides,
-        "slot_mappings": slot_mappings,
-    })
-    return {**info, "profile": load_profile()}
+    return _apply_learned_defaults(info, template_name=os.path.basename(filename or "template.pptx"))
 
 
 def clear_uploaded_template() -> Dict[str, Any]:
     if os.path.exists(ACTIVE_TEMPLATE_PATH):
         os.remove(ACTIVE_TEMPLATE_PATH)
-    prof = save_profile({"template_name": "", "keep_slides": [], "slot_mappings": {}})
+    prof = save_profile({"template_name": "", "keep_slides": [], "slot_mappings": {}, "learned_deck": {}})
     return {"ok": True, "profile": prof}
 
 
@@ -449,7 +716,6 @@ def clear_uploaded_template() -> Dict[str, Any]:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def save_avatar_bytes(raw: bytes, filename: str = "avatar.png") -> str:
-    """校验并保存制作人头像至本地 data/slide_avatars（不进 Git），返回文件名"""
     _ensure_dirs()
     if not raw or len(raw) > 8 * 1024 * 1024:
         raise RuntimeError("头像文件无效或超过 8MB 限制")
@@ -468,7 +734,6 @@ def save_avatar_bytes(raw: bytes, filename: str = "avatar.png") -> str:
 
 
 def save_supplement_image(raw: bytes) -> str:
-    """保存工作台补传的幻灯片配图至 data/slide_media，返回 URL 路径"""
     _ensure_dirs()
     if not raw or len(raw) > 15 * 1024 * 1024:
         raise RuntimeError("图片无效或超过 15MB 限制")
@@ -487,11 +752,10 @@ def save_supplement_image(raw: bytes) -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 多维表格动态映射与 AI 加工（含动态分类排序）
+# 多维表格动态映射、自动对齐模板板块顺序 & AI 加工
 # ══════════════════════════════════════════════════════════════════════════════
 
 def infer_field_mapping(fields: List[Dict[str, Any]], saved_mapping: Optional[Dict[str, str]] = None) -> Dict[str, str]:
-    """根据多维表格动态 Schema 自动推断各逻辑角色对应的列名（零硬编码列名）"""
     valid_names = {f.get("field_name", "") for f in fields}
     mapping: Dict[str, str] = {
         "title": "",
@@ -520,13 +784,13 @@ def infer_field_mapping(fields: List[Dict[str, Any]], saved_mapping: Optional[Di
     if not mapping["company"] and len(remaining_text) >= 2:
         mapping["company"] = remaining_text[1]
 
+    # Prefer a single-select (type 3) column with >= 2 options for category; if multiple, prefer non-geo/richer category
+    select_fields = [f for f in fields if int(f.get("type") or 1) in (3, 4)]
     for f in fields:
         fn = f.get("field_name", "")
         ft = int(f.get("type") or 1)
         if ft == 5 and not mapping["date"]:
             mapping["date"] = fn
-        elif ft in (3, 4) and not mapping["category"]:
-            mapping["category"] = fn
         elif ft == 11 and not mapping["author"]:
             mapping["author"] = fn
         elif ft == 17 and not mapping["images"]:
@@ -534,7 +798,92 @@ def infer_field_mapping(fields: List[Dict[str, Any]], saved_mapping: Optional[Di
         elif ft == 15 and not mapping["url"]:
             mapping["url"] = fn
 
+    if not mapping["category"] and select_fields:
+        # Match against learned deck section titles if available, else pick the select column with most options
+        learned_secs = (load_profile().get("learned_deck") or {}).get("sections") or []
+        sec_titles = [s.get("title", "") for s in learned_secs]
+        best_sf = select_fields[0]
+        best_score = -1
+        for sf in select_fields:
+            opts = sf.get("options") or []
+            score = len(opts)
+            for o in opts:
+                for st in sec_titles[1:]:
+                    if _text_overlap_score(o, st) >= 2:
+                        score += 20
+            if score > best_score:
+                best_score = score
+                best_sf = sf
+        mapping["category"] = best_sf.get("field_name", "")
+
     return mapping
+
+
+def _text_overlap_score(a: str, b: str) -> int:
+    """计算两段中文/英文短语的共同有意义字符数，用于动态匹配表格分类与 .pptx 模板板块名"""
+    sa = set(re.findall(r"[\u4e00-\u9fff]|[a-z0-9]{2,}", (a or "").lower()))
+    sb = set(re.findall(r"[\u4e00-\u9fff]|[a-z0-9]{2,}", (b or "").lower()))
+    # Exclude overly generic words so only specific section identity matches
+    stop = {"新", "闻", "报", "道", "周", "日", "一", "的", "与", "和"}
+    return len((sa & sb) - stop)
+
+
+def _resolve_section_for_record(
+    cat_str: str,
+    profile: Dict[str, Any],
+) -> Tuple[int, str, int, int]:
+    """
+    动态决定某条记录所属的 (section_order, section_label, template_slide_idx, divider_slide_idx)：
+    1. 优先遵循用户手动配置的 category_order / category_rules；
+    2. 未手动配置时，自动将记录分类（或全部字段文本）与从 .pptx 学到的多板块顺序对齐，
+       常规新闻自动归入第 1 板块在前，特殊/压轴板块自动归入对应后置板块并绑定原分隔页！
+    """
+    learned = profile.get("learned_deck") or {}
+    sections = learned.get("sections") or []
+    default_tpl = int(profile.get("template_slide_index") or learned.get("primary_template_slide") or 1)
+    default_sec = (sections[0]["title"] if sections else "") or profile.get("default_section") or "新闻速览"
+
+    cat_order = profile.get("category_order") or []
+    cat_rules = profile.get("category_rules") or {}
+    c = (cat_str or "").strip()
+
+    # Check explicit user rule first
+    rule: Dict[str, Any] = {}
+    if c and c in cat_rules and isinstance(cat_rules[c], dict):
+        rule = cat_rules[c]
+    elif c:
+        for k, v in cat_rules.items():
+            if k and k in c and isinstance(v, dict):
+                rule = v
+                break
+
+    # Match against learned deck sections (Section 1..K)
+    matched_sec_idx = 0
+    matched_sec = sections[0] if sections else {}
+    if sections and c:
+        best_sc = 0
+        for s_i, sec in enumerate(sections):
+            sc = _text_overlap_score(c, sec.get("title", ""))
+            if sc >= 2 and sc > best_sc:
+                best_sc = sc
+                matched_sec_idx = s_i
+                matched_sec = sec
+
+    # Determine ordering rank
+    if cat_order:
+        rank = max(0, len(cat_order) - 1)
+        for idx, oc in enumerate(cat_order):
+            if oc and (c == oc or oc in c):
+                rank = idx
+                break
+        # If user didn't put matched tail section earlier, respect cat_order
+    else:
+        rank = matched_sec_idx
+
+    sec_label = (rule.get("section_label") or matched_sec.get("title") or default_sec).strip()
+    tpl_idx = int(rule.get("template_slide") or default_tpl)
+    div_idx = int(rule.get("divider_slide") or matched_sec.get("divider_slide") or 0)
+    return rank, sec_label, tpl_idx, div_idx
 
 
 def _extract_record_summary(rec: Dict[str, Any], mapping: Dict[str, str]) -> Dict[str, Any]:
@@ -556,6 +905,16 @@ def _extract_record_summary(rec: Dict[str, Any], mapping: Dict[str, str]) -> Dic
             if isinstance(item, dict) and item.get("file_token"):
                 images.append(f"/api/slides/media/{item['file_token']}")
 
+    # Collect all select-like cell strings so secondary category columns also participate in section matching
+    all_cat_hints = [_str("category")]
+    for k, v in f.items():
+        if k == mapping.get("category"):
+            continue
+        if isinstance(v, str) and 1 < len(v) <= 20 and not v.startswith("http"):
+            all_cat_hints.append(v)
+        elif isinstance(v, list) and v and isinstance(v[0], str):
+            all_cat_hints.extend(x for x in v if len(x) <= 20)
+
     return {
         "record_id": rec.get("record_id", ""),
         "title": _str("title"),
@@ -563,6 +922,7 @@ def _extract_record_summary(rec: Dict[str, Any], mapping: Dict[str, str]) -> Dic
         "company": _str("company"),
         "date": _str("date"),
         "category": _str("category"),
+        "category_hints": " ".join(x for x in all_cat_hints if x),
         "author": _str("author"),
         "url": _str("url"),
         "images": images,
@@ -570,10 +930,6 @@ def _extract_record_summary(rec: Dict[str, Any], mapping: Dict[str, str]) -> Dic
 
 
 def parse_styled_runs(text: str) -> List[Tuple[str, bool, bool]]:
-    """
-    解析轻量级内联标记：**加粗**、==标红==、以及嵌套 **==加粗标红==** / ==**加粗标红**==。
-    返回 [(text_chunk, is_bold, is_red), ...]
-    """
     if not text:
         return []
     tokens = re.split(r"(\*\*|==)", text)
@@ -591,7 +947,6 @@ def parse_styled_runs(text: str) -> List[Tuple[str, bool, bool]]:
 
 
 def _format_dot_date(date_str: str) -> Tuple[str, str]:
-    """将 YYYY-MM-DD 转为 ('YYYY', '.MM.DD')"""
     s = (date_str or "").strip().replace("/", "-").replace(".", "-")
     m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
     if m:
@@ -610,31 +965,6 @@ def _hex_to_rgb(hex_str: str, fallback: Tuple[int, int, int]) -> RGBColor:
     return RGBColor(*fallback)
 
 
-def _match_category_rank(cat_str: str, category_order: List[str]) -> int:
-    """根据用户本地配置的 category_order 确定排序优先级（越小越靠前，未配置的居中）"""
-    if not category_order:
-        return 0
-    c = (cat_str or "").strip()
-    for idx, rule_cat in enumerate(category_order):
-        rc = (rule_cat or "").strip()
-        if rc and (c == rc or rc in c):
-            return idx
-    # Unmatched categories sit before the last category if user configured >= 2 groups, else at end
-    return max(0, len(category_order) - 1)
-
-
-def _match_category_rule(cat_str: str, category_rules: Dict[str, Any]) -> Dict[str, Any]:
-    if not category_rules or not cat_str:
-        return {}
-    c = cat_str.strip()
-    if c in category_rules and isinstance(category_rules[c], dict):
-        return category_rules[c]
-    for k, v in category_rules.items():
-        if k and k in c and isinstance(v, dict):
-            return v
-    return {}
-
-
 async def generate_slides_from_records(
     records: List[Dict[str, Any]],
     mapping: Dict[str, str],
@@ -644,22 +974,33 @@ async def generate_slides_from_records(
 ) -> Dict[str, Any]:
     """
     将选中的多维表格记录批量加工为幻灯片草稿：
-    - 自动按本地配置的 category_order 排序（例如普通类在前、特定类在后），仍支持前端手动调序
-    - 自动应用每类绑定的模板页编号与板块标题
+    - 自动结合从 .pptx 学到的全文档板块顺序进行排序（常规板块在前、压轴板块在后，并自动附带对应分隔页与板块标题）
+    - 同时保留用户手动排序和单页修改能力
     """
     profile = load_profile()
-    default_sec = section_label or profile.get("default_section") or "新闻速览"
-    default_tpl = int(profile.get("template_slide_index") or 1)
-    cat_order = profile.get("category_order") or []
-    cat_rules = profile.get("category_rules") or {}
+    if has_active_template() and not (profile.get("learned_deck") or {}).get("sections"):
+        relearn_active_template()
+        profile = load_profile()
 
     items = [_extract_record_summary(r, mapping) for r in records]
     if not items:
         return {"ok": True, "slides": [], "used_ai": False}
 
-    # Sort according to user's local template category order (stable within same category)
-    if cat_order:
-        items.sort(key=lambda it: _match_category_rank(it.get("category", ""), cat_order))
+    # Resolve each record's target deck section & sort cleanly by deck order (preserving chronological/date order inside each section)
+    enriched = []
+    for orig_i, it in enumerate(items):
+        rank, sec_lbl, tpl_idx, div_idx = _resolve_section_for_record(it.get("category_hints") or it.get("category", ""), profile)
+        if section_label and rank == 0:
+            sec_lbl = section_label
+        enriched.append({
+            **it,
+            "_orig_i": orig_i,
+            "_rank": rank,
+            "_sec_label": sec_lbl,
+            "_tpl_idx": tpl_idx,
+            "_div_idx": div_idx,
+        })
+    enriched.sort(key=lambda x: (x["_rank"], x.get("date") or "9999-99-99", x["_orig_i"]))
 
     api_key = config.get_api_key()
     used_ai = False
@@ -668,8 +1009,8 @@ async def generate_slides_from_records(
 
     if api_key:
         chunk_size = 4
-        for idx in range(0, len(items), chunk_size):
-            chunk = items[idx : idx + chunk_size]
+        for idx in range(0, len(enriched), chunk_size):
+            chunk = enriched[idx : idx + chunk_size]
             compact_in = [
                 {
                     "id": it["record_id"] or f"row_{idx + j}",
@@ -734,26 +1075,26 @@ async def generate_slides_from_records(
                 total_usage["input_tokens"],
                 total_usage["output_tokens"],
                 duration_seconds=0,
-                story_count=len(items),
+                story_count=len(enriched),
                 operation_type="slides_gen",
                 cache_hit_tokens=total_usage.get("cache_hit_tokens", 0),
             )
 
     slides: List[Dict[str, Any]] = []
-    for i, it in enumerate(items):
+    for i, it in enumerate(enriched):
         rid = it["record_id"] or f"row_{i}"
         ai_s = ai_map.get(rid) or {}
         title_fallback = it["title"] or "未命名资讯"
-        c_rule = _match_category_rule(it.get("category", ""), cat_rules)
-        sec_lbl = (c_rule.get("section_label") or default_sec).strip()
-        tpl_idx = int(c_rule.get("template_slide") or default_tpl)
         slides.append({
             "id": f"slide_{uuid.uuid4().hex[:8]}",
             "record_id": it["record_id"],
             "page_num": int(start_page or 1) + i,
-            "section_label": sec_lbl,
+            "section_label": it["_sec_label"],
+            "section_order": it["_rank"],
+            "divider_slide_index": it["_div_idx"],
             "category": it.get("category", ""),
-            "template_slide_index": tpl_idx,
+            "author": it.get("author", ""),
+            "template_slide_index": it["_tpl_idx"],
             "card_title": (ai_s.get("card_title") or title_fallback[:22]).strip(),
             "headline": (ai_s.get("headline") or title_fallback).strip(),
             "commentary": (ai_s.get("commentary") or "").strip(),
@@ -856,21 +1197,17 @@ def _prepare_circular_avatar_bytes(avatar_name: str) -> Optional[io.BytesIO]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 真实 .pptx 模板深度 XML 克隆 & 严格保真填文案/替换图片引擎
+# 原生母版渲染 & XML 克隆保真引擎（100% 沿用真实 .pptx 字体/渐变字色/卡片阴影）
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _clone_slide(prs: Presentation, src_slide, clear_hidden: bool = True):
-    """深度克隆 src_slide 的全部 XML（形状/组合/背景/图片/关系），100% 保留原版式与字体样式"""
     new_slide = prs.slides.add_slide(src_slide.slide_layout)
     new_spTree = new_slide.shapes._spTree
-
-    # Clear default placeholders copied from slideLayout
     for child in list(new_spTree):
         tag = etree.QName(child).localname
         if tag not in ("nvGrpSpPr", "grpSpPr"):
             new_spTree.remove(child)
 
-    # Remap relationships from src_slide to new_slide
     rid_map: Dict[str, str] = {}
     for rel in src_slide.part.rels.values():
         if "notesSlide" in rel.reltype or "slideLayout" in rel.reltype:
@@ -890,7 +1227,6 @@ def _clone_slide(prs: Presentation, src_slide, clear_hidden: bool = True):
                 if attr_name.startswith(f"{{{_R_NS}}}") and attr_val in rid_map:
                     el.set(attr_name, rid_map[attr_val])
 
-    # Copy explicit slide background if present
     src_csld = src_slide._element.find(qn("p:cSld"))
     new_csld = new_slide._element.find(qn("p:cSld"))
     if src_csld is not None and new_csld is not None:
@@ -903,7 +1239,6 @@ def _clone_slide(prs: Presentation, src_slide, clear_hidden: bool = True):
             _remap_rids(bg_copy)
             new_csld.insert(0, bg_copy)
 
-    # Deep copy all shapes from src_slide spTree
     for child in src_slide.shapes._spTree:
         tag = etree.QName(child).localname
         if tag in ("nvGrpSpPr", "grpSpPr"):
@@ -912,17 +1247,14 @@ def _clone_slide(prs: Presentation, src_slide, clear_hidden: bool = True):
         _remap_rids(el_copy)
         new_spTree.append(el_copy)
 
-    # Cloned content slides should be visible even if template slide was hidden (show="0")
-    if clear_hidden and new_slide._element.get("show") == "0":
+    if clear_hidden and "show" in new_slide._element.attrib:
         del new_slide._element.attrib["show"]
-    elif not clear_hidden and src_slide._element.get("show") == "0":
-        new_slide._element.set("show", "0")
-
+    elif not clear_hidden and _is_slide_hidden(src_slide):
+        new_slide._element.set("show", src_slide._element.get("show", "0"))
     return new_slide
 
 
 def _delete_slides_by_indices(prs: Presentation, indices_0based: List[int]) -> None:
-    """安全删除指定索引的幻灯片并清理关系"""
     sldIdLst = prs.slides._sldIdLst
     entries = list(sldIdLst)
     for idx in sorted(set(indices_0based), reverse=True):
@@ -938,7 +1270,6 @@ def _delete_slides_by_indices(prs: Presentation, indices_0based: List[int]) -> N
 
 
 def _find_shape_by_key(slide, shape_key: str):
-    """按 s0 / s2/s1 路径精确查找形状（支持组合图形内部嵌套）"""
     if not shape_key:
         return None
     parts = [p for p in shape_key.split("/") if p]
@@ -959,8 +1290,45 @@ def _find_shape_by_key(slide, shape_key: str):
     return target
 
 
+def _find_placeholder_by_idx(slide, ph_idx: int):
+    for ph in slide.placeholders:
+        try:
+            if int(ph.placeholder_format.idx) == int(ph_idx):
+                return ph
+        except Exception:
+            continue
+    return None
+
+
+def _get_layout_proto_styles(layout_ph) -> Tuple[Any, List[Any]]:
+    """从母版 SlideLayout 的对应占位符提取最权威的 <a:pPr> 与 <a:rPr>（含渐变字色、精确字体族和字号）"""
+    if layout_ph is None or not getattr(layout_ph, "has_text_frame", False):
+        return None, []
+    txBody = layout_ph.text_frame._txBody
+    tpl_pPr = None
+    proto_rPrs: List[Any] = []
+    for p in txBody.findall(qn("a:p")):
+        if tpl_pPr is None:
+            pPr = p.find(qn("a:pPr"))
+            if pPr is not None:
+                tpl_pPr = copy.deepcopy(pPr)
+        for r in p.findall(qn("a:r")):
+            rPr = r.find(qn("a:rPr"))
+            if rPr is not None:
+                proto_rPrs.append(copy.deepcopy(rPr))
+    if not proto_rPrs:
+        def_rpr = txBody.find(".//" + qn("a:defRPr"))
+        if def_rpr is not None:
+            rpr_el = etree.Element(qn("a:rPr"))
+            for k, v in def_rpr.attrib.items():
+                rpr_el.set(k, v)
+            for ch in def_rpr:
+                rpr_el.append(copy.deepcopy(ch))
+            proto_rPrs.append(rpr_el)
+    return tpl_pPr, proto_rPrs
+
+
 def _estimate_fit_pt(text: str, box_w_emu: int, box_h_emu: int, orig_pt: float, min_pt: float) -> float:
-    """仅当文案长度明显超出文本框容量时，在不低于 min_pt 的前提下温和缩小字号，不改变原字体"""
     if not text or box_w_emu <= 0 or box_h_emu <= 0:
         return orig_pt
     w_pt = box_w_emu / 12700.0
@@ -968,7 +1336,6 @@ def _estimate_fit_pt(text: str, box_w_emu: int, box_h_emu: int, orig_pt: float, 
     lines = [ln for ln in text.splitlines() if ln.strip()] or [text]
     pt = float(orig_pt)
     while pt > min_pt:
-        # Approximate average CJK char width ~ 1.02 * pt, line height ~ 1.32 * pt
         chars_per_line = max(4.0, (w_pt - 10.0) / (pt * 1.02))
         total_lines = 0
         for ln in lines:
@@ -992,11 +1359,9 @@ def _set_rpr_color(rpr, hex_color: str) -> None:
     sf = etree.Element(qn("a:solidFill"))
     clr = etree.SubElement(sf, qn("a:srgbClr"))
     clr.set("val", h)
-    # In OOXML a:rPr child order, fill must come before a:latin / a:ea / a:cs
     insert_pos = 0
     for i, ch in enumerate(list(rpr)):
-        local = etree.QName(ch).localname
-        if local in ("ln",):
+        if etree.QName(ch).localname in ("ln",):
             insert_pos = i + 1
     rpr.insert(insert_pos, sf)
 
@@ -1005,6 +1370,7 @@ def _replace_text_preserve_format(
     shape,
     new_text: str,
     *,
+    layout_ph=None,
     is_body: bool = False,
     is_split_date: bool = False,
     highlight_hex: str = "#D93025",
@@ -1012,32 +1378,32 @@ def _replace_text_preserve_format(
     box_override_emu: Optional[Tuple[int, int]] = None,
 ) -> None:
     """
-    严格保留模板文本框原始 XML 样式（字体族、字色、粗斜体、对齐、行距、边距），
-    只替换文字内容；仅在溢出不协调时按原样式温和调字号，正文支持 **加粗** 和 ==标红==。
+    严格沿用母版占位符/原框的完整 <a:rPr>（含渐变字色、原字体族、对齐与行距），
+    只替换文案内容；仅在溢出不协调时温和缩小字号（正文不低于 min_font_pt）。
     """
     if shape is None or not getattr(shape, "has_text_frame", False):
         return
     txBody = shape.text_frame._txBody
     orig_ps = txBody.findall(qn("a:p"))
 
-    # Capture template pPr and up to 2 distinct rPr prototypes from original runs
-    tpl_pPr = None
-    proto_rPrs: List[Any] = []
-    for p in orig_ps:
-        if tpl_pPr is None:
-            pPr = p.find(qn("a:pPr"))
-            if pPr is not None:
-                tpl_pPr = copy.deepcopy(pPr)
-        for r in p.findall(qn("a:r")):
-            t_el = r.find(qn("a:t"))
-            if t_el is not None and (t_el.text or "").strip():
-                rPr = r.find(qn("a:rPr"))
-                if rPr is not None:
-                    proto_rPrs.append(copy.deepcopy(rPr))
-        if len(proto_rPrs) < 1:
-            end_rPr = p.find(qn("a:endParaRPr"))
-            if end_rPr is not None:
-                proto_rPrs.append(copy.deepcopy(end_rPr))
+    # Prefer authoritative styles from Layout placeholder if present, else from shape's own runs
+    tpl_pPr, proto_rPrs = _get_layout_proto_styles(layout_ph)
+    if not proto_rPrs:
+        for p in orig_ps:
+            if tpl_pPr is None:
+                pPr = p.find(qn("a:pPr"))
+                if pPr is not None:
+                    tpl_pPr = copy.deepcopy(pPr)
+            for r in p.findall(qn("a:r")):
+                t_el = r.find(qn("a:t"))
+                if t_el is not None and (t_el.text or "").strip():
+                    rPr = r.find(qn("a:rPr"))
+                    if rPr is not None:
+                        proto_rPrs.append(copy.deepcopy(rPr))
+            if not proto_rPrs:
+                end_rPr = p.find(qn("a:endParaRPr"))
+                if end_rPr is not None:
+                    proto_rPrs.append(copy.deepcopy(end_rPr))
 
     base_rPr = proto_rPrs[0] if proto_rPrs else etree.Element(qn("a:rPr"))
     orig_sz = base_rPr.get("sz")
@@ -1046,11 +1412,10 @@ def _replace_text_preserve_format(
     box_w = box_override_emu[0] if box_override_emu else int(shape.width or 0)
     box_h = box_override_emu[1] if box_override_emu else int(shape.height or 0)
     plain_for_fit = re.sub(r"(\*\*|==)", "", new_text or "")
-    floor_pt = float(min_font_pt) if is_body else min(orig_pt, 12.0)
+    floor_pt = float(min_font_pt) if is_body else min(orig_pt, 14.0)
     fitted_pt = _estimate_fit_pt(plain_for_fit, box_w, box_h, orig_pt, floor_pt)
     need_resize = abs(fitted_pt - orig_pt) >= 0.5
 
-    # Remove old paragraphs while preserving <a:bodyPr> and <a:lstStyle>
     for p in orig_ps:
         txBody.remove(p)
 
@@ -1068,13 +1433,12 @@ def _replace_text_preserve_format(
         t_el.text = txt
         return r_el
 
-    # Split-color date (e.g. "2026" in proto_rPrs[0] + ".12.18" in proto_rPrs[1])
     if is_split_date:
         yr, mmdd = _format_dot_date(new_text)
         p_el = etree.SubElement(txBody, qn("a:p"))
         if tpl_pPr is not None:
             p_el.append(copy.deepcopy(tpl_pPr))
-        if len(proto_rPrs) >= 2:
+        if len(proto_rPrs) >= 2 and etree.tostring(proto_rPrs[0]) != etree.tostring(proto_rPrs[1]):
             p_el.append(_make_run(yr, proto_rPrs[0]))
             p_el.append(_make_run(mmdd, proto_rPrs[1]))
         else:
@@ -1096,9 +1460,10 @@ def _replace_text_preserve_format(
 
 def _replace_image_in_place(slide, shape, img_path: str, abs_box: Optional[List[int]] = None) -> bool:
     """
-    严格原地替换模板中的图片框：
-    - 若槽位是 <p:pic>（含组合内图片）：直接替换 blip 的 r:embed，100% 保留坐标/尺寸/圆角裁剪/阴影/层级
-    - 若槽位是矩形占位符 <p:sp>：在精确位置叠放裁剪好的图片并清空占位字
+    原地替换图片框：
+    - 若是原生 PICTURE 占位符（ph type=18）：优先调用 ph.insert_picture()（100% 沿用母版坐标与层级）
+    - 若是已填充 <p:pic>：直接替换 blip 的 r:embed
+    - 若是普通占位框：精确覆盖并清空占位文字
     """
     if shape is None or not img_path or not os.path.exists(img_path):
         return False
@@ -1108,12 +1473,20 @@ def _replace_image_in_place(slide, shape, img_path: str, abs_box: Optional[List[
     if not fitted:
         return False
 
+    # Native PicturePlaceholder.insert_picture
+    try:
+        if shape.is_placeholder and int(shape.placeholder_format.type) == 18 and hasattr(shape, "insert_picture"):
+            shape.insert_picture(fitted)
+            return True
+    except Exception as e:
+        logger.debug(f"Native insert_picture fallback: {e}")
+        fitted.seek(0)
+
     if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
         blip = shape._element.find(".//" + qn("a:blip"))
         if blip is not None:
             _, new_rid = slide.part.get_or_add_image_part(fitted)
             blip.set(qn("r:embed"), new_rid)
-            # Reset crop so fitted aspect ratio fills cleanly without double-cropping
             srcRect = shape._element.find(".//" + qn("a:srcRect"))
             if srcRect is not None:
                 for a in ("l", "t", "r", "b"):
@@ -1121,7 +1494,6 @@ def _replace_image_in_place(slide, shape, img_path: str, abs_box: Optional[List[
                         del srcRect.attrib[a]
             return True
 
-    # Non-picture placeholder box: place image at its exact slide coordinates & hide placeholder text
     l_emu = abs_box[0] if (abs_box and len(abs_box) == 4) else int(shape.left or 0)
     t_emu = abs_box[1] if (abs_box and len(abs_box) == 4) else int(shape.top or 0)
     slide.shapes.add_picture(fitted, Emu(l_emu), Emu(t_emu), width=Emu(w_emu), height=Emu(h_emu))
@@ -1133,12 +1505,80 @@ def _replace_image_in_place(slide, shape, img_path: str, abs_box: Optional[List[
     return True
 
 
+def _attach_author_from_avatar_bank(
+    prs: Presentation,
+    target_slide,
+    bank_slide,
+    bank_pairs: List[Dict[str, Any]],
+    author_hint: str,
+) -> bool:
+    """从原文档隐藏头像库匹配录入人昵称，将其原版头像与名字样式克隆到右上角"""
+    if not author_hint or not bank_pairs or bank_slide is None:
+        return False
+    ah = author_hint.strip().lower()
+    matched = None
+    for p in bank_pairs:
+        nm = p["name"].strip().lower()
+        if nm == ah or ah in nm or nm in ah:
+            matched = p
+            break
+    if not matched:
+        return False
+
+    try:
+        pic_sh = bank_slide.shapes[matched["pic_idx"]]
+        txt_sh = bank_slide.shapes[matched["text_idx"]]
+        # Clone picture blob cleanly to top-right
+        blob = pic_sh.image.blob
+        pic_w = int(prs.slide_width * 0.048)
+        pic_h = int(prs.slide_height * 0.086)
+        pic_l = int(prs.slide_width * 0.932)
+        pic_t = int(prs.slide_height * 0.014)
+        new_pic = target_slide.shapes.add_picture(io.BytesIO(blob), Emu(pic_l), Emu(pic_t), width=Emu(pic_w), height=Emu(pic_h))
+        # Preserve circular/preset geometry clip from original avatar pic if present
+        orig_geom = pic_sh._element.find(".//" + qn("a:prstGeom"))
+        new_spPr = new_pic._element.find(qn("p:spPr"))
+        if orig_geom is not None and new_spPr is not None:
+            old_g = new_spPr.find(qn("a:prstGeom"))
+            if old_g is not None:
+                new_spPr.remove(old_g)
+            new_spPr.append(copy.deepcopy(orig_geom))
+
+        # Clone nickname textbox XML and position cleanly to left of avatar
+        txt_copy = copy.deepcopy(txt_sh._element)
+        xfrm = txt_copy.find(".//" + qn("a:xfrm"))
+        if xfrm is not None:
+            off = xfrm.find(qn("a:off"))
+            ext = xfrm.find(qn("a:ext"))
+            tw = int(prs.slide_width * 0.14)
+            th = int(prs.slide_height * 0.045)
+            if ext is not None:
+                ext.set("cx", str(tw))
+                ext.set("cy", str(th))
+            if off is not None:
+                off.set("x", str(pic_l - tw - int(prs.slide_width * 0.008)))
+                off.set("y", str(pic_t + int(pic_h * 0.25)))
+        # Right-align the cloned name so it sits flush next to the avatar
+        for pPr in txt_copy.findall(".//" + qn("a:pPr")):
+            pPr.set("algn", "r")
+        target_slide.shapes._spTree.append(txt_copy)
+        return True
+    except Exception as e:
+        logger.debug(f"Avatar bank attach skipped: {e}")
+        return False
+
+
 async def _build_pptx_from_real_template(
     slides_data: List[Dict[str, Any]],
     profile: Dict[str, Any],
     deck_title: str,
 ) -> Dict[str, Any]:
-    """基于用户上传的真实 .pptx 模板深度克隆并填文案/图片，绝不自创模板"""
+    """
+    基于真实 .pptx 模板的原生母版（SlideLayout）+ 全文档结构渲染：
+    - 100% 继承母版原生字体族、渐变/纯色字色、阴影卡片与分隔线
+    - 自动保留原文档勾选的固有前页（含隐藏页 show="false"）、中间页、原分隔页与固有尾页
+    - 不携带旧新闻页的残余图片与作者名，文件体积清爽
+    """
     prs = Presentation(ACTIVE_TEMPLATE_PATH)
     orig_count = len(prs.slides)
     if orig_count == 0:
@@ -1146,32 +1586,49 @@ async def _build_pptx_from_real_template(
 
     tpl_info = inspect_template(ACTIVE_TEMPLATE_PATH)
     tpl_slides_meta = {s["index"]: s for s in (tpl_info.get("slides") or [])}
+    learned = tpl_info.get("learned_deck") or profile.get("learned_deck") or {}
 
-    default_tpl_idx = max(1, min(orig_count, int(profile.get("template_slide_index") or 1)))
+    default_tpl_idx = max(1, min(orig_count, int(profile.get("template_slide_index") or learned.get("primary_template_slide") or 1)))
     slot_mappings = profile.get("slot_mappings") or {}
     cat_rules = profile.get("category_rules") or {}
     highlight_hex = profile.get("highlight_color") or "#D93025"
     min_font_pt = float(profile.get("min_font_pt") or 20)
+    auto_match_avatar = bool(profile.get("auto_match_avatar", True))
 
-    export_mode = profile.get("export_mode") or "generated_only"
+    export_mode = profile.get("export_mode") or "keep_inherent"
     keep_slides_raw = sorted({int(x) for x in (profile.get("keep_slides") or []) if 1 <= int(x) <= orig_count})
     insert_after = int(profile.get("insert_after_slide") or 0)
+    middle_fixed_set = set(learned.get("middle_fixed_slides") or [])
+    keep_middle = bool(profile.get("keep_middle_slides", True))
 
-    # Snapshot original slide objects (1-based) BEFORE appending new ones
+    # Prepare avatar bank if present
+    bank_idx = int(learned.get("avatar_bank_slide") or 0)
+    bank_slide = prs.slides[bank_idx - 1] if (1 <= bank_idx <= orig_count) else None
+    bank_pairs = _extract_avatar_bank_pairs(bank_slide, float(prs.slide_width), float(prs.slide_height)) if bank_slide else []
+
     orig_slides_map = {i: prs.slides[i - 1] for i in range(1, orig_count + 1)}
+    orig_sld_ids = list(prs.slides._sldIdLst)[:orig_count]
 
-    generated_sld_ids: List[Any] = []
+    # Group generated slides into pre-middle (Section 0) vs post-middle (Section >= 1)
+    # so middle inherent slides (e.g. highlight placeholders on Layout 02) sit cleanly in their original position!
+    primary_sec_ids: List[Any] = []
+    tail_sec_ids: List[Any] = []
     inserted_dividers = set()
 
     for idx, s in enumerate(slides_data):
         cat = (s.get("category") or "").strip()
-        c_rule = _match_category_rule(cat, cat_rules)
+        c_rule = {}
+        if cat and cat in cat_rules and isinstance(cat_rules[cat], dict):
+            c_rule = cat_rules[cat]
 
-        # Optional per-category divider slide cloned once when entering a category
-        div_idx = int(c_rule.get("divider_slide") or 0)
+        sec_order = int(s.get("section_order") or 0)
+        div_idx = int(s.get("divider_slide_index") or c_rule.get("divider_slide") or 0)
+        target_bucket = tail_sec_ids if (sec_order > 0 or div_idx > 0) else primary_sec_ids
+
+        # Clone original section divider slide once right before entering that section
         if div_idx and 1 <= div_idx <= orig_count and div_idx not in inserted_dividers:
-            div_slide = _clone_slide(prs, orig_slides_map[div_idx], clear_hidden=True)
-            generated_sld_ids.append(prs.slides._sldIdLst[-1])
+            _clone_slide(prs, orig_slides_map[div_idx], clear_hidden=True)
+            target_bucket.append(prs.slides._sldIdLst[-1])
             inserted_dividers.add(div_idx)
 
         tpl_idx = int(s.get("template_slide_index") or c_rule.get("template_slide") or default_tpl_idx)
@@ -1179,17 +1636,43 @@ async def _build_pptx_from_real_template(
             tpl_idx = default_tpl_idx
 
         src_slide = orig_slides_map[tpl_idx]
-        new_slide = _clone_slide(prs, src_slide, clear_hidden=True)
-        generated_sld_ids.append(prs.slides._sldIdLst[-1])
-
-        # Resolve slot mapping for this template slide
+        src_layout = src_slide.slide_layout
         meta = tpl_slides_meta.get(tpl_idx) or {}
         smap = dict(meta.get("suggested_mapping") or {})
         if isinstance(slot_mappings.get(str(tpl_idx)), dict):
             for k, v in slot_mappings[str(tpl_idx)].items():
-                if v is not None:
+                if v:
                     smap[k] = v
+
         shape_meta_by_key = {sh["key"]: sh for sh in (meta.get("shapes") or [])}
+        # Determine whether this template slide is driven by native SlideLayout placeholders
+        role_to_ph_idx: Dict[str, int] = {}
+        for role, sk in smap.items():
+            sh_m = shape_meta_by_key.get(sk) or {}
+            if sh_m.get("ph_idx") is not None:
+                role_to_ph_idx[role] = int(sh_m["ph_idx"])
+
+        use_native_layout = len(role_to_ph_idx) >= 4
+        if use_native_layout:
+            # Clean native slide directly from the authentic SlideLayout (zero old news clutter!)
+            new_slide = prs.slides.add_slide(src_layout)
+        else:
+            new_slide = _clone_slide(prs, src_slide, clear_hidden=True)
+        target_bucket.append(prs.slides._sldIdLst[-1])
+
+        def _get_target_and_layout_ph(role: str):
+            pidx = role_to_ph_idx.get(role)
+            if use_native_layout and pidx is not None:
+                return _find_placeholder_by_idx(new_slide, pidx), _find_placeholder_by_idx(src_layout, pidx)
+            sk = smap.get(role, "")
+            sh = _find_shape_by_key(new_slide, sk) if sk else None
+            lph = None
+            if sh is not None and getattr(sh, "is_placeholder", False):
+                try:
+                    lph = _find_placeholder_by_idx(src_layout, int(sh.placeholder_format.idx))
+                except Exception:
+                    pass
+            return sh, lph
 
         # Resolve slide images
         img_refs: List[str] = [x for x in (s.get("images") or []) if isinstance(x, str) and x.strip()]
@@ -1199,7 +1682,7 @@ async def _build_pptx_from_real_template(
             if p:
                 resolved_paths.append(p)
 
-        # Fill text slots strictly preserving template XML fonts/colors/formatting
+        # Fill all text slots inheriting exact Layout <a:rPr> (gradient blue, Noto Sans SC, etc.)
         text_assignments = [
             ("section_label", (s.get("section_label") or "").strip(), False, False),
             ("card_title", (s.get("card_title") or s.get("headline") or "").strip(), False, False),
@@ -1210,18 +1693,17 @@ async def _build_pptx_from_real_template(
             ("page_num", str(s.get("page_num") if s.get("page_num") is not None else (idx + 1)), False, False),
         ]
         for role, val, is_b, is_dt in text_assignments:
-            sk = smap.get(role, "")
-            if not sk:
+            sh, lph = _get_target_and_layout_ph(role)
+            if sh is None:
                 continue
-            # Keep original template text for section_label if user left it empty
             if role == "section_label" and not val:
                 continue
-            sh = _find_shape_by_key(new_slide, sk)
-            sm = shape_meta_by_key.get(sk) or {}
-            ab = sm.get("abs_box")
+            sk = smap.get(role, "")
+            ab = (shape_meta_by_key.get(sk) or {}).get("abs_box")
             _replace_text_preserve_format(
                 sh,
                 val,
+                layout_ph=lph,
                 is_body=is_b,
                 is_split_date=is_dt,
                 highlight_hex=highlight_hex,
@@ -1229,87 +1711,80 @@ async def _build_pptx_from_real_template(
                 box_override_emu=(ab[2], ab[3]) if ab else None,
             )
 
-        # Lead image in-place replacement (if no image, leave original template placeholder untouched)
-        lead_key = smap.get("lead_image", "")
-        if resolved_paths and lead_key:
-            lead_sh = _find_shape_by_key(new_slide, lead_key)
-            lead_meta = shape_meta_by_key.get(lead_key) or {}
-            _replace_image_in_place(new_slide, lead_sh, resolved_paths[0], abs_box=lead_meta.get("abs_box"))
+        # Lead image inside native picture placeholder
+        lead_sh, _ = _get_target_and_layout_ph("lead_image")
+        if resolved_paths and lead_sh is not None:
+            lead_ab = (shape_meta_by_key.get(smap.get("lead_image", "")) or {}).get("abs_box")
+            _replace_image_in_place(new_slide, lead_sh, resolved_paths[0], abs_box=lead_ab)
 
         # Extra images (2nd..4th)
         extra_paths = resolved_paths[1:4]
-        extra_key = smap.get("extra_image", "")
+        ex_sh, _ = _get_target_and_layout_ph("extra_image")
         extra_placed_in_slot = False
-        if extra_paths and extra_key:
-            ex_sh = _find_shape_by_key(new_slide, extra_key)
-            ex_meta = shape_meta_by_key.get(extra_key) or {}
-            extra_placed_in_slot = _replace_image_in_place(new_slide, ex_sh, extra_paths[0], abs_box=ex_meta.get("abs_box"))
+        if extra_paths and ex_sh is not None:
+            ex_ab = (shape_meta_by_key.get(smap.get("extra_image", "")) or {}).get("abs_box")
+            extra_placed_in_slot = _replace_image_in_place(new_slide, ex_sh, extra_paths[0], abs_box=ex_ab)
 
-        # Body slot (if extra images must be placed below body, adjust body box height cleanly)
-        body_key = smap.get("body", "")
-        body_sh = _find_shape_by_key(new_slide, body_key) if body_key else None
-        body_meta = shape_meta_by_key.get(body_key) or {}
-        body_ab = list(body_meta.get("abs_box") or [0, 0, 0, 0])
-        need_fallback_extra_row = bool(extra_paths) and not extra_placed_in_slot
-
+        # Body slot
+        body_sh, body_lph = _get_target_and_layout_ph("body")
+        body_ab = list((shape_meta_by_key.get(smap.get("body", "")) or {}).get("abs_box") or [0, 0, 0, 0])
         if body_sh is not None:
-            if need_fallback_extra_row and body_ab[3] > int(Inches(3.2)):
-                # Gently reserve bottom ~2.0in of body box for extra supporting images
-                reserved_h = int(Inches(2.05))
-                new_body_h = max(int(Inches(2.1)), body_ab[3] - reserved_h - int(Inches(0.14)))
-                try:
-                    body_sh.height = Emu(new_body_h)
-                except Exception:
-                    pass
-                body_ab[3] = new_body_h
-
+            if body_ab[2] == 0:
+                body_ab = [int(body_sh.left or 0), int(body_sh.top or 0), int(body_sh.width or 0), int(body_sh.height or 0)]
             _replace_text_preserve_format(
                 body_sh,
                 (s.get("body_markup") or "").strip(),
+                layout_ph=body_lph,
                 is_body=True,
                 highlight_hex=highlight_hex,
                 min_font_pt=min_font_pt,
                 box_override_emu=(body_ab[2], body_ab[3]) if body_ab[2] > 0 else None,
             )
 
-        if need_fallback_extra_row:
-            # Neatly place extra images below body without touching left card
-            row_l = body_ab[0] if body_ab[0] > 0 else int(prs.slide_width * 0.36)
-            row_w = body_ab[2] if body_ab[2] > 0 else int(prs.slide_width * 0.60)
-            row_t = (body_ab[1] + body_ab[3] + int(Inches(0.12))) if body_ab[1] > 0 else int(prs.slide_height * 0.66)
-            row_h = max(int(Inches(1.5)), int(prs.slide_height) - row_t - int(Inches(0.32)))
-            n_ex = len(extra_paths)
-            gap = int(Inches(0.16))
-            slot_w = max(int(Inches(1.2)), (row_w - gap * (n_ex - 1)) // n_ex)
-            for ei, ep in enumerate(extra_paths):
-                fitted_ex = _prepare_fitted_image_bytes(ep, slot_w / 914400.0, row_h / 914400.0, cover=True)
-                if fitted_ex:
-                    new_slide.shapes.add_picture(
-                        fitted_ex,
-                        Emu(row_l + ei * (slot_w + gap)),
-                        Emu(row_t),
-                        width=Emu(slot_w),
-                        height=Emu(row_h),
-                    )
+        # Extra supporting images cleanly placed in lower-right open space below body placeholder
+        if extra_paths and not extra_placed_in_slot:
+            row_l = body_ab[0] if body_ab[0] > 0 else int(prs.slide_width * 0.323)
+            row_w = body_ab[2] if body_ab[2] > 0 else int(prs.slide_width * 0.65)
+            row_t = (body_ab[1] + body_ab[3] + int(Inches(0.10))) if body_ab[1] > 0 else int(prs.slide_height * 0.64)
+            avail_h = int(prs.slide_height) - row_t - int(Inches(0.28))
+            if avail_h >= int(Inches(1.1)):
+                n_ex = len(extra_paths)
+                gap = int(Inches(0.16))
+                slot_w = max(int(Inches(1.2)), (row_w - gap * (n_ex - 1)) // n_ex)
+                for ei, ep in enumerate(extra_paths):
+                    fitted_ex = _prepare_fitted_image_bytes(ep, slot_w / 914400.0, avail_h / 914400.0, cover=True)
+                    if fitted_ex:
+                        new_slide.shapes.add_picture(
+                            fitted_ex,
+                            Emu(row_l + ei * (slot_w + gap)),
+                            Emu(row_t),
+                            width=Emu(slot_w),
+                            height=Emu(avail_h),
+                        )
 
-    # Assemble final slide order (preserving hidden attributes on all kept original slides!)
+        # Optional: attach contributor's exact avatar + name from hidden avatar bank
+        if auto_match_avatar and bank_pairs:
+            author_name = (s.get("author") or profile.get("creator_name") or "").strip()
+            if author_name:
+                _attach_author_from_avatar_bank(prs, new_slide, bank_slide, bank_pairs, author_name)
+
+    # Assemble final slide order cleanly (preserving hidden show="false" on all kept original slides!)
     sldIdLst = prs.slides._sldIdLst
-    orig_sld_ids = list(sldIdLst)[:orig_count]
-
     if export_mode == "keep_inherent" and keep_slides_raw:
-        keep_set = set(keep_slides_raw)
-        # Reorder XML: kept slides <= insert_after -> generated slides -> kept slides > insert_after
-        before_ids = [orig_sld_ids[i - 1] for i in keep_slides_raw if i <= insert_after]
-        after_ids = [orig_sld_ids[i - 1] for i in keep_slides_raw if i > insert_after]
+        effective_keep = [i for i in keep_slides_raw if keep_middle or i not in middle_fixed_set]
+        keep_set = set(effective_keep)
+        front_ids = [orig_sld_ids[i - 1] for i in effective_keep if i <= insert_after]
+        mid_ids = [orig_sld_ids[i - 1] for i in effective_keep if i > insert_after and i in middle_fixed_set]
+        back_ids = [orig_sld_ids[i - 1] for i in effective_keep if i > insert_after and i not in middle_fixed_set]
+
         drop_indices = [i - 1 for i in range(1, orig_count + 1) if i not in keep_set]
         _delete_slides_by_indices(prs, drop_indices)
-        desired = before_ids + generated_sld_ids + after_ids
+        desired = front_ids + primary_sec_ids + mid_ids + tail_sec_ids + back_ids
         for el in list(sldIdLst):
             sldIdLst.remove(el)
         for el in desired:
             sldIdLst.append(el)
     else:
-        # generated_only: remove all original slides, leaving only newly cloned & filled slides
         _delete_slides_by_indices(prs, list(range(orig_count)))
 
     file_id = f"deck_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -1323,26 +1798,20 @@ async def _build_pptx_from_real_template(
         "filename": f"{safe_title}.pptx",
         "path": out_path,
         "slide_count": len(prs.slides),
+        "size_mb": round(os.path.getsize(out_path) / (1024 * 1024), 2),
         "download_url": f"/api/slides/download/{file_id}?name={safe_title}.pptx",
     }
 
 
 async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsSlides") -> Dict[str, Any]:
-    """
-    导出 .pptx：
-    - 只要本机已上传真实 .pptx 模板，严格走真实模板 XML 深度克隆模式（绝不自创模板）
-    - 若尚未上传模板，回退至内置通用两栏卡片引擎
-    """
     if not slides_data:
         raise RuntimeError("请先至少添加 1 页幻灯片")
-
     _ensure_dirs()
     profile = load_profile()
-
     if has_active_template():
         return await _build_pptx_from_real_template(slides_data, profile, deck_title)
 
-    # Fallback generic two-column builder when user hasn't uploaded a .pptx template yet
+    # Generic fallback when no .pptx template has been uploaded yet
     accent = _hex_to_rgb(profile.get("accent_color", "#1D6FE2"), (29, 111, 226))
     page_blue = _hex_to_rgb(profile.get("page_num_color", "#8EB4EE"), (142, 180, 238))
     red = _hex_to_rgb(profile.get("highlight_color", "#D93025"), (217, 48, 37))
@@ -1362,17 +1831,13 @@ async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsS
 
     for idx, s in enumerate(slides_data):
         slide = prs.slides.add_slide(blank_layout)
-        bg = slide.background
-        fill = bg.fill
+        fill = slide.background.fill
         fill.solid()
         fill.fore_color.rgb = RGBColor(255, 255, 255)
 
         sec_label = (s.get("section_label") or profile.get("default_section") or "新闻速览").strip()
         tb_sec = slide.shapes.add_textbox(Inches(0.42), Inches(0.20), Inches(6.0), Inches(0.56))
-        tf_sec = tb_sec.text_frame
-        tf_sec.word_wrap = True
-        tf_sec.margin_left = tf_sec.margin_top = tf_sec.margin_right = tf_sec.margin_bottom = 0
-        r_sec = tf_sec.paragraphs[0].add_run()
+        r_sec = tb_sec.text_frame.paragraphs[0].add_run()
         r_sec.text = sec_label
         r_sec.font.name = font_name
         r_sec.font.size = Pt(24)
@@ -1384,9 +1849,7 @@ async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsS
         if creator_name:
             name_right = 12.36 if avatar_raw else 12.90
             tb_au = slide.shapes.add_textbox(Inches(name_right - 3.2), Inches(0.28), Inches(3.2), Inches(0.40))
-            tf_au = tb_au.text_frame
-            tf_au.margin_left = tf_au.margin_top = tf_au.margin_right = tf_au.margin_bottom = 0
-            p_au = tf_au.paragraphs[0]
+            p_au = tb_au.text_frame.paragraphs[0]
             p_au.alignment = PP_ALIGN.RIGHT
             r_au = p_au.add_run()
             r_au.text = creator_name
@@ -1400,161 +1863,55 @@ async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsS
         line.line.fill.background()
 
         card_l, card_t, card_w, card_h = 0.42, 1.06, 4.05, 6.06
-        shadow = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(card_l + 0.05), Inches(card_t + 0.06), Inches(card_w), Inches(card_h))
-        shadow.adjustments[0] = 0.03
-        shadow.fill.solid()
-        shadow.fill.fore_color.rgb = RGBColor(232, 236, 244)
-        shadow.line.fill.background()
-
         card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(card_l), Inches(card_t), Inches(card_w), Inches(card_h))
         card.adjustments[0] = 0.03
         card.fill.solid()
         card.fill.fore_color.rgb = RGBColor(255, 255, 255)
         card.line.color.rgb = RGBColor(226, 230, 238)
-        card.line.width = Pt(1)
 
-        img_refs: List[str] = [x for x in (s.get("images") or []) if isinstance(x, str) and x.strip()]
-        resolved_paths: List[str] = []
+        img_refs = [x for x in (s.get("images") or []) if isinstance(x, str) and x.strip()]
+        resolved_paths = []
         for ref in img_refs[:4]:
             p = await _resolve_image_path(ref)
             if p:
                 resolved_paths.append(p)
 
         img_l, img_t, img_w, img_h = card_l + 0.18, card_t + 0.18, card_w - 0.36, 2.52
-        lead_drawn = False
         if resolved_paths:
             fitted = _prepare_fitted_image_bytes(resolved_paths[0], img_w, img_h, cover=True)
             if fitted:
                 slide.shapes.add_picture(fitted, Inches(img_l), Inches(img_t), width=Inches(img_w), height=Inches(img_h))
-                lead_drawn = True
-        if not lead_drawn:
-            ph = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(img_l), Inches(img_t), Inches(img_w), Inches(img_h))
-            ph.adjustments[0] = 0.04
-            ph.fill.solid()
-            ph.fill.fore_color.rgb = RGBColor(244, 246, 250)
-            ph.line.color.rgb = RGBColor(222, 226, 235)
-            tf_ph = ph.text_frame
-            tf_ph.vertical_anchor = MSO_ANCHOR.MIDDLE
-            p_ph = tf_ph.paragraphs[0]
-            p_ph.alignment = PP_ALIGN.CENTER
-            r_ph = p_ph.add_run()
-            r_ph.text = "待补充配图"
-            r_ph.font.name = font_name
-            r_ph.font.size = Pt(14)
-            r_ph.font.color.rgb = RGBColor(156, 163, 175)
 
-        card_title = (s.get("card_title") or s.get("headline") or "").strip()
         tb_ct = slide.shapes.add_textbox(Inches(img_l), Inches(card_t + 2.84), Inches(img_w), Inches(0.86))
-        tf_ct = tb_ct.text_frame
-        tf_ct.word_wrap = True
-        tf_ct.margin_left = tf_ct.margin_top = tf_ct.margin_right = tf_ct.margin_bottom = 0
-        r_ct = tf_ct.paragraphs[0].add_run()
-        r_ct.text = card_title
+        tb_ct.text_frame.word_wrap = True
+        r_ct = tb_ct.text_frame.paragraphs[0].add_run()
+        r_ct.text = (s.get("card_title") or s.get("headline") or "").strip()
         r_ct.font.name = font_name
-        r_ct.font.size = Pt(18 if len(card_title) <= 22 else 16)
+        r_ct.font.size = Pt(18)
         r_ct.font.bold = True
         r_ct.font.color.rgb = accent
 
-        commentary = (s.get("commentary") or "").strip()
-        if commentary:
-            tb_cm = slide.shapes.add_textbox(Inches(img_l), Inches(card_t + 3.74), Inches(img_w), Inches(1.12))
-            tf_cm = tb_cm.text_frame
-            tf_cm.word_wrap = True
-            tf_cm.margin_left = tf_cm.margin_top = tf_cm.margin_right = tf_cm.margin_bottom = 0
-            p_cm = tf_cm.paragraphs[0]
-            p_cm.line_spacing = 1.25
-            r_cm = p_cm.add_run()
-            r_cm.text = commentary
-            r_cm.font.name = font_name
-            r_cm.font.size = Pt(15)
-            r_cm.font.color.rgb = ink
-
-        company = (s.get("company") or "").strip()
-        yr, mmdd = _format_dot_date(s.get("date", ""))
-        tb_meta = slide.shapes.add_textbox(Inches(img_l), Inches(card_t + 5.02), Inches(2.55), Inches(0.88))
-        tf_meta = tb_meta.text_frame
-        tf_meta.word_wrap = True
-        tf_meta.margin_left = tf_meta.margin_top = tf_meta.margin_right = tf_meta.margin_bottom = 0
-        r_co = tf_meta.paragraphs[0].add_run()
-        r_co.text = company or "—"
-        r_co.font.name = font_name
-        r_co.font.size = Pt(16)
-        r_co.font.bold = True
-        r_co.font.color.rgb = accent
-        p_dt = tf_meta.add_paragraph()
-        p_dt.space_before = Pt(3)
-        r_yr = p_dt.add_run()
-        r_yr.text = yr
-        r_yr.font.name = font_name
-        r_yr.font.size = Pt(15)
-        r_yr.font.bold = True
-        r_yr.font.color.rgb = ink
-        r_md = p_dt.add_run()
-        r_md.text = mmdd
-        r_md.font.name = font_name
-        r_md.font.size = Pt(15)
-        r_md.font.bold = True
-        r_md.font.color.rgb = accent
-
-        page_num = str(s.get("page_num") if s.get("page_num") is not None else (idx + 1))
-        tb_pg = slide.shapes.add_textbox(Inches(card_l + card_w - 1.32), Inches(card_t + 5.02), Inches(1.14), Inches(0.88))
-        tf_pg = tb_pg.text_frame
-        tf_pg.vertical_anchor = MSO_ANCHOR.BOTTOM
-        tf_pg.margin_left = tf_pg.margin_top = tf_pg.margin_right = tf_pg.margin_bottom = 0
-        p_pg = tf_pg.paragraphs[0]
-        p_pg.alignment = PP_ALIGN.RIGHT
-        r_pg = p_pg.add_run()
-        r_pg.text = page_num
-        r_pg.font.name = font_name
-        r_pg.font.size = Pt(38)
-        r_pg.font.bold = True
-        r_pg.font.color.rgb = page_blue
-
-        rc_l, rc_w = 4.82, 8.09
-        headline = (s.get("headline") or card_title).strip()
-        tb_hl = slide.shapes.add_textbox(Inches(rc_l), Inches(1.06), Inches(rc_w), Inches(0.96))
-        tf_hl = tb_hl.text_frame
-        tf_hl.word_wrap = True
-        tf_hl.margin_left = tf_hl.margin_top = tf_hl.margin_right = tf_hl.margin_bottom = 0
-        r_hl = tf_hl.paragraphs[0].add_run()
-        r_hl.text = headline
+        tb_hl = slide.shapes.add_textbox(Inches(4.82), Inches(1.06), Inches(8.09), Inches(0.96))
+        tb_hl.text_frame.word_wrap = True
+        r_hl = tb_hl.text_frame.paragraphs[0].add_run()
+        r_hl.text = (s.get("headline") or "").strip()
         r_hl.font.name = font_name
-        r_hl.font.size = Pt(26 if len(headline) <= 28 else 23)
+        r_hl.font.size = Pt(26)
         r_hl.font.bold = True
         r_hl.font.color.rgb = ink
 
-        extra_paths = resolved_paths[1:4]
-        body_h = 2.75 if extra_paths else 4.98
-        body_text = (s.get("body_markup") or "").strip()
-        tb_bd = slide.shapes.add_textbox(Inches(rc_l), Inches(2.08), Inches(rc_w), Inches(body_h))
-        tf_bd = tb_bd.text_frame
-        tf_bd.word_wrap = True
-        tf_bd.margin_left = tf_bd.margin_top = tf_bd.margin_right = tf_bd.margin_bottom = 0
-        lines = [ln.strip() for ln in body_text.splitlines() if ln.strip()] or [""]
-        body_pt = min_pt if len(body_text) > 180 or extra_paths else min(min_pt + 2, 22)
+        tb_bd = slide.shapes.add_textbox(Inches(4.82), Inches(2.08), Inches(8.09), Inches(4.9))
+        tb_bd.text_frame.word_wrap = True
+        lines = [ln.strip() for ln in (s.get("body_markup") or "").splitlines() if ln.strip()] or [""]
         for li, line_str in enumerate(lines):
-            p = tf_bd.paragraphs[0] if li == 0 else tf_bd.add_paragraph()
-            p.line_spacing = 1.28
-            if li > 0:
-                p.space_before = Pt(8)
+            p = tb_bd.text_frame.paragraphs[0] if li == 0 else tb_bd.text_frame.add_paragraph()
             for chunk, is_bold, is_red in parse_styled_runs(line_str):
                 run = p.add_run()
                 run.text = chunk
                 run.font.name = font_name
-                run.font.size = Pt(body_pt)
+                run.font.size = Pt(min_pt)
                 run.font.bold = bool(is_bold or is_red)
                 run.font.color.rgb = red if is_red else ink
-
-        if extra_paths:
-            n_ex = len(extra_paths)
-            gap = 0.18
-            slot_w = (rc_w - gap * (n_ex - 1)) / n_ex
-            slot_h = 2.15
-            slot_t = 4.96
-            for ei, ep in enumerate(extra_paths):
-                fitted_ex = _prepare_fitted_image_bytes(ep, slot_w, slot_h, cover=True)
-                if fitted_ex:
-                    slide.shapes.add_picture(fitted_ex, Inches(rc_l + ei * (slot_w + gap)), Inches(slot_t), width=Inches(slot_w), height=Inches(slot_h))
 
     file_id = f"deck_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     safe_title = re.sub(r'[\\/:*?"<>|]+', "_", (deck_title or "NewsSlides").strip())[:50] or "NewsSlides"
@@ -1567,5 +1924,6 @@ async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsS
         "filename": f"{safe_title}.pptx",
         "path": out_path,
         "slide_count": len(slides_data),
+        "size_mb": round(os.path.getsize(out_path) / (1024 * 1024), 2),
         "download_url": f"/api/slides/download/{file_id}?name={safe_title}.pptx",
     }
