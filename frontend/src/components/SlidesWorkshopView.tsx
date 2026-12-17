@@ -157,6 +157,11 @@ const SLOT_ROLES: { key: string; label: string; kind: 'text' | 'image' }[] = [
   { key: 'extra_image', label: '右侧副图框（可选）', kind: 'image' },
 ]
 
+function cleanTemplateTitle(name?: string): string {
+  const stem = (name || '').replace(/\.pptx$/i, '').replace(/\s*\(\d+\)\s*$/, '').trim()
+  return stem
+}
+
 export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal, onToast }) => {
   // Bitable data
   const [loadingRecords, setLoadingRecords] = useState(false)
@@ -217,6 +222,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         setProfileDraft(pRes.profile)
         setPresetsInput((pRes.profile.section_presets || []).join('，'))
         setInspectSlideIdx(pRes.profile.template_slide_index || 1)
+        const tplTitle = cleanTemplateTitle(pRes.profile.template_name)
+        if (tplTitle) {
+          setDeckTitle((prev) => (!prev || prev.startsWith('NewsSlides') ? tplTitle : prev))
+        }
       }
       if (tRes) {
         setTemplateInfo(tRes)
@@ -239,6 +248,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         setProfile(res.profile)
         setProfileDraft(res.profile)
         setPresetsInput((res.profile.section_presets || []).join('，'))
+        const tplTitle = cleanTemplateTitle(res.profile.template_name)
+        if (tplTitle) {
+          setDeckTitle((prev) => (!prev || prev.startsWith('NewsSlides') ? tplTitle : prev))
+        }
       }
     } catch (e: any) {
       onToast(e.message || '读取多维表格失败', 'error')
@@ -353,6 +366,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         setProfile(res.profile)
         setProfileDraft(res.profile)
         setInspectSlideIdx(res.profile.template_slide_index || 1)
+        const tplTitle = cleanTemplateTitle(res.template_name || res.profile.template_name)
+        if (tplTitle) {
+          setDeckTitle(tplTitle)
+        }
       }
       const secCnt = res.learned_deck?.sections?.length || 0
       const hidCnt = res.learned_deck?.hidden_slides?.length || 0
@@ -635,6 +652,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         setProfile(res.profile)
         setProfileDraft(res.profile)
         setInspectSlideIdx(res.profile.template_slide_index || 1)
+        const tplTitle = cleanTemplateTitle(res.template_name || res.profile.template_name)
+        if (tplTitle) {
+          setDeckTitle(tplTitle)
+        }
       }
       onToast(`已载入真实模板「${res.template_name}」（共 ${res.slide_count} 页），仅存本地不进 Git`, 'success')
     } catch (err: any) {

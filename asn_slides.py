@@ -755,7 +755,11 @@ def save_supplement_image(raw: bytes) -> str:
 # 多维表格动态映射、自动对齐模板板块顺序 & AI 加工
 # ══════════════════════════════════════════════════════════════════════════════
 
-def infer_field_mapping(fields: List[Dict[str, Any]], saved_mapping: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+def infer_field_mapping(
+    fields: List[Dict[str, Any]],
+    saved_mapping: Optional[Dict[str, str]] = None,
+    records: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, str]:
     valid_names = {f.get("field_name", "") for f in fields}
     mapping: Dict[str, str] = {
         "title": "",
@@ -779,10 +783,33 @@ def infer_field_mapping(fields: List[Dict[str, Any]], saved_mapping: Optional[Di
         mapping["title"] = primary or (text_fields[0] if text_fields else "")
 
     remaining_text = [n for n in text_fields if n != mapping["title"]]
-    if not mapping["summary"] and remaining_text:
-        mapping["summary"] = remaining_text[0]
-    if not mapping["company"] and len(remaining_text) >= 2:
-        mapping["company"] = remaining_text[1]
+    if remaining_text and (not mapping["summary"] or not mapping["company"]):
+        # Data-driven inference by average non-empty cell length (zero hardcoded private column names)
+        avg_lens: Dict[str, float] = {}
+        if records:
+            for col in remaining_text:
+                lens = []
+                for r in records[:80]:
+                    v = (r.get("fields") or {}).get(col)
+                    if isinstance(v, list):
+                        s = " ".join(str(x) for x in v if x).strip()
+                    else:
+                        s = str(v or "").strip()
+                    if s:
+                        lens.append(len(s))
+                avg_lens[col] = (sum(lens) / len(lens)) if lens else 0.0
+        if len(remaining_text) >= 2 and records and any(v > 0 for v in avg_lens.values()):
+            ranked = sorted(remaining_text, key=lambda c: avg_lens.get(c, 0.0), reverse=True)
+            if not mapping["summary"]:
+                mapping["summary"] = ranked[0]
+            if not mapping["company"]:
+                short_cands = [c for c in reversed(ranked) if c != mapping["summary"] and avg_lens.get(c, 0.0) > 0]
+                mapping["company"] = short_cands[0] if short_cands else next((c for c in reversed(ranked) if c != mapping["summary"]), "")
+        else:
+            if not mapping["summary"]:
+                mapping["summary"] = remaining_text[0]
+            if not mapping["company"] and len(remaining_text) >= 2:
+                mapping["company"] = remaining_text[1]
 
     # Prefer a single-select (type 3) column with >= 2 options for category; if multiple, prefer non-geo/richer category
     select_fields = [f for f in fields if int(f.get("type") or 1) in (3, 4)]
@@ -915,11 +942,17 @@ def _extract_record_summary(rec: Dict[str, Any], mapping: Dict[str, str]) -> Dic
         elif isinstance(v, list) and v and isinstance(v[0], str):
             all_cat_hints.extend(x for x in v if len(x) <= 20)
 
+    summary_val = _str("summary")
+    company_val = _str("company")
+    # Safety guard: if an obviously long paragraph was mapped to company while summary is tiny, swap them
+    if len(company_val) > 60 and len(summary_val) < 35:
+        summary_val, company_val = company_val, summary_val
+
     return {
         "record_id": rec.get("record_id", ""),
         "title": _str("title"),
-        "summary": _str("summary"),
-        "company": _str("company"),
+        "summary": summary_val,
+        "company": company_val,
         "date": _str("date"),
         "category": _str("category"),
         "category_hints": " ".join(x for x in all_cat_hints if x),
@@ -1037,38 +1070,62 @@ async def generate_slides_from_records(
             sys_prompt = (
                 "你是资深航天与科技演示文稿编辑。请把输入的新闻条目加工成严格 JSON 格式的幻灯片内容。\n"
                 "要求：\n"
-                "1. card_title：左侧卡片短标题，10~20 字，精炼吸睛。\n"
-                "2. headline：右侧大标题，14~28 字，完整概括核心事件。\n"
-                "3. commentary：左侧卡片一句点评（评价），12~28 字，犀利、自然、有网感或行业洞察，不要空洞套话。\n"
+                "1. card_title：左侧卡片短标题，8~14 字，精炼吸睛，便于在原模板 23pt 字号下不换行或至多两行展示。\n"
+                "2. headline：右侧大标题，10~18 字，完整概括核心事件，便于在原模板 36pt 字号下不溢出。\n"
+                "3. commentary：左侧卡片一句点评（评价），12~24 字，犀利、自然、有网感或行业洞察，不要空洞套话。\n"
                 f"4. {body_rule}\n"
                 "5. company：机构/公司简称（若输入已有则沿用，否则从正文提炼，如 CASC、SpaceX、NASA、蓝箭航天等）。\n"
-                '只输出合法 JSON：{"slides": [{"id": "...", "card_title": "...", "headline": "...", "commentary": "...", "body_markup": "...", "company": "..."}]}'
+                '只输出合法 JSON（字符串内的换行必须转义为 \\n，双引号必须转义为 \\"）：'
+                '{"slides": [{"id": "...", "card_title": "...", "headline": "...", "commentary": "...", "body_markup": "...", "company": "..."}]}'
             )
-            try:
-                raw_text, usage = await asn_ai._call_llm(
-                    messages=[
-                        {"role": "system", "content": sys_prompt},
-                        {"role": "user", "content": json.dumps(compact_in, ensure_ascii=False)},
-                    ],
-                    temperature=0.35,
-                    max_tokens=3600,
-                    json_mode=True,
-                )
-                for k in total_usage:
-                    total_usage[k] += int(usage.get(k, 0))
-                txt = (raw_text or "").strip()
-                if not txt.startswith("{"):
-                    m = re.search(r"\{[\s\S]*\}", txt)
-                    if m:
-                        txt = m.group(0)
-                parsed = json.loads(txt)
-                for s in parsed.get("slides") or []:
-                    sid = str(s.get("id", ""))
-                    if sid:
-                        ai_map[sid] = s
-                used_ai = True
-            except Exception as e:
-                logger.warning(f"Slide AI generation chunk failed, using local fallback: {e}")
+
+            async def _run_chunk(sub_chunk: List[Dict[str, Any]], sub_base: int) -> None:
+                nonlocal used_ai
+                sub_in = [
+                    {
+                        "id": it["record_id"] or f"row_{sub_base + j}",
+                        "title": it["title"][:120],
+                        "summary": it["summary"][:900],
+                        "company": it["company"][:40],
+                        "date": it["date"][:20],
+                    }
+                    for j, it in enumerate(sub_chunk)
+                ]
+                try:
+                    raw_text, usage = await asn_ai._call_llm(
+                        messages=[
+                            {"role": "system", "content": sys_prompt},
+                            {"role": "user", "content": json.dumps(sub_in, ensure_ascii=False)},
+                        ],
+                        temperature=0.35,
+                        max_tokens=4000,
+                        json_mode=True,
+                    )
+                    for k in total_usage:
+                        total_usage[k] += int(usage.get(k, 0))
+                    txt = (raw_text or "").strip()
+                    if not txt.startswith("{"):
+                        m = re.search(r"\{[\s\S]*\}", txt)
+                        if m:
+                            txt = m.group(0)
+                    # Strip illegal unescaped control chars except standard whitespace
+                    txt = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", txt)
+                    parsed = json.loads(txt)
+                    for s in parsed.get("slides") or []:
+                        sid = str(s.get("id", ""))
+                        if sid:
+                            ai_map[sid] = s
+                    used_ai = True
+                except Exception as e:
+                    if len(sub_chunk) > 1:
+                        mid = len(sub_chunk) // 2
+                        logger.warning(f"Slide AI chunk ({len(sub_chunk)} items) failed ({e}), splitting and retrying...")
+                        await _run_chunk(sub_chunk[:mid], sub_base)
+                        await _run_chunk(sub_chunk[mid:], sub_base + mid)
+                    else:
+                        logger.warning(f"Slide AI single item failed, using local fallback: {e}")
+
+            await _run_chunk(chunk, idx)
 
         if sum(total_usage.values()) > 0:
             token_tracker.record_usage(
@@ -1373,18 +1430,26 @@ def _replace_text_preserve_format(
     layout_ph=None,
     is_body: bool = False,
     is_split_date: bool = False,
+    allow_shrink: bool = False,
     highlight_hex: str = "#D93025",
     min_font_pt: float = 20.0,
     box_override_emu: Optional[Tuple[int, int]] = None,
 ) -> None:
     """
-    严格沿用母版占位符/原框的完整 <a:rPr>（含渐变字色、原字体族、对齐与行距），
-    只替换文案内容；仅在溢出不协调时温和缩小字号（正文不低于 min_font_pt）。
+    严格沿用母版占位符/原框的完整 <a:rPr>（含渐变字色、原字体族、精确字号、对齐与行距）与 <a:bodyPr>，
+    只替换文案内容；默认锁定原模板字号不改动（仅当 allow_shrink=True 且正文明显溢出时才温和缩小且不低于 min_font_pt）。
     """
     if shape is None or not getattr(shape, "has_text_frame", False):
         return
     txBody = shape.text_frame._txBody
     orig_ps = txBody.findall(qn("a:p"))
+
+    # Copy <a:bodyPr> from layout placeholder when the newly created slide placeholder has an empty one
+    if layout_ph is not None and getattr(layout_ph, "has_text_frame", False):
+        l_bpr = layout_ph.text_frame._txBody.find(qn("a:bodyPr"))
+        cur_bpr = txBody.find(qn("a:bodyPr"))
+        if l_bpr is not None and cur_bpr is not None and not cur_bpr.attrib and len(cur_bpr) == 0:
+            txBody.replace(cur_bpr, copy.deepcopy(l_bpr))
 
     # Prefer authoritative styles from Layout placeholder if present, else from shape's own runs
     tpl_pPr, proto_rPrs = _get_layout_proto_styles(layout_ph)
@@ -1409,12 +1474,14 @@ def _replace_text_preserve_format(
     orig_sz = base_rPr.get("sz")
     orig_pt = (int(orig_sz) / 100.0) if (orig_sz and orig_sz.isdigit()) else (min_font_pt if is_body else 18.0)
 
-    box_w = box_override_emu[0] if box_override_emu else int(shape.width or 0)
-    box_h = box_override_emu[1] if box_override_emu else int(shape.height or 0)
-    plain_for_fit = re.sub(r"(\*\*|==)", "", new_text or "")
-    floor_pt = float(min_font_pt) if is_body else min(orig_pt, 14.0)
-    fitted_pt = _estimate_fit_pt(plain_for_fit, box_w, box_h, orig_pt, floor_pt)
-    need_resize = abs(fitted_pt - orig_pt) >= 0.5
+    fitted_pt = orig_pt
+    need_resize = False
+    if allow_shrink and is_body and orig_pt > min_font_pt:
+        box_w = box_override_emu[0] if box_override_emu else int(shape.width or 0)
+        box_h = box_override_emu[1] if box_override_emu else int(shape.height or 0)
+        plain_for_fit = re.sub(r"(\*\*|==)", "", new_text or "")
+        fitted_pt = _estimate_fit_pt(plain_for_fit, box_w, box_h, orig_pt, float(min_font_pt))
+        need_resize = abs(fitted_pt - orig_pt) >= 0.5
 
     for p in orig_ps:
         txBody.remove(p)
@@ -1736,6 +1803,7 @@ async def _build_pptx_from_real_template(
                 (s.get("body_markup") or "").strip(),
                 layout_ph=body_lph,
                 is_body=True,
+                allow_shrink=True,
                 highlight_hex=highlight_hex,
                 min_font_pt=min_font_pt,
                 box_override_emu=(body_ab[2], body_ab[3]) if body_ab[2] > 0 else None,
@@ -1788,7 +1856,14 @@ async def _build_pptx_from_real_template(
         _delete_slides_by_indices(prs, list(range(orig_count)))
 
     file_id = f"deck_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-    safe_title = re.sub(r'[\\/:*?"<>|]+', "_", (deck_title or "NewsSlides").strip())[:50] or "NewsSlides"
+    raw_title = (deck_title or "").strip()
+    if not raw_title or raw_title == "NewsSlides":
+        tpl_nm = (profile.get("template_name") or "").strip()
+        if tpl_nm:
+            stem = re.sub(r"\.pptx$", "", tpl_nm, flags=re.IGNORECASE).strip()
+            stem = re.sub(r"\s*\(\d+\)\s*$", "", stem).strip()
+            raw_title = stem or "NewsSlides"
+    safe_title = re.sub(r'[\\/:*?"<>|]+', "_", raw_title)[:50] or "NewsSlides"
     out_path = os.path.join(SLIDES_EXPORT_DIR, f"{file_id}.pptx")
     prs.save(out_path)
     return {
@@ -1914,7 +1989,14 @@ async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsS
                 run.font.color.rgb = red if is_red else ink
 
     file_id = f"deck_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-    safe_title = re.sub(r'[\\/:*?"<>|]+', "_", (deck_title or "NewsSlides").strip())[:50] or "NewsSlides"
+    raw_title = (deck_title or "").strip()
+    if not raw_title or raw_title == "NewsSlides":
+        tpl_nm = (profile.get("template_name") or "").strip()
+        if tpl_nm:
+            stem = re.sub(r"\.pptx$", "", tpl_nm, flags=re.IGNORECASE).strip()
+            stem = re.sub(r"\s*\(\d+\)\s*$", "", stem).strip()
+            raw_title = stem or "NewsSlides"
+    safe_title = re.sub(r'[\\/:*?"<>|]+', "_", raw_title)[:50] or "NewsSlides"
     out_path = os.path.join(SLIDES_EXPORT_DIR, f"{file_id}.pptx")
     prs.save(out_path)
     return {

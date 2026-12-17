@@ -784,7 +784,11 @@ async def api_slides_records(table_url: str = "", limit: int = 300):
     try:
         res = await feishu_publisher.list_bitable_records(table_url=table_url, limit=limit)
         prof = asn_slides.load_profile()
-        mapping = asn_slides.infer_field_mapping(res.get("fields") or [], prof.get("field_mapping"))
+        mapping = asn_slides.infer_field_mapping(
+            res.get("fields") or [],
+            prof.get("field_mapping"),
+            records=res.get("records") or [],
+        )
         return JSONResponse(content={**res, "field_mapping": mapping, "profile": prof})
     except Exception as e:
         return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
