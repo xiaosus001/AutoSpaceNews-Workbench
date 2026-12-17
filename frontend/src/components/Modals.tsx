@@ -36,7 +36,7 @@ const NativeModal: React.FC<{
           <X className="w-4 h-4" />
         </button>
       </div>
-      <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+      <div className="p-5 max-h-[80vh] overflow-y-auto">{open ? children : null}</div>
     </dialog>
   )
 }
@@ -387,7 +387,7 @@ export const SettingsModal: React.FC<{
             <label className="font-medium text-[#1B241E] block">
               AI API Key {cfg.has_key && <span className="text-[#2F6B4F] font-normal">（已 DPAPI 加密，留空不变）</span>}
             </label>
-            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg.has_key ? '••••••••' : 'sk-...'} className="w-full px-3 py-1.5 rounded-[7px] monet-input" />
+            <input type="password" autoComplete="new-password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg.has_key ? '••••••••' : 'sk-...'} className="w-full px-3 py-1.5 rounded-[7px] monet-input" />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -424,8 +424,8 @@ export const SettingsModal: React.FC<{
             {cfg.has_autorouter && <span className="text-[#2F6B4F] font-normal ml-1.5">已绑定</span>}
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <input type="email" value={arEmail} onChange={(e) => setArEmail(e.target.value)} placeholder="Autorouter 邮箱" className="px-2.5 py-1.5 rounded-[7px] monet-input" />
-            <input type="password" value={arPass} onChange={(e) => setArPass(e.target.value)} placeholder={cfg.has_autorouter ? '留空保持原密码' : 'Autorouter 密码'} className="px-2.5 py-1.5 rounded-[7px] monet-input" />
+            <input type="email" autoComplete="off" value={arEmail} onChange={(e) => setArEmail(e.target.value)} placeholder="Autorouter 邮箱" className="px-2.5 py-1.5 rounded-[7px] monet-input" />
+            <input type="password" autoComplete="new-password" value={arPass} onChange={(e) => setArPass(e.target.value)} placeholder={cfg.has_autorouter ? '留空保持原密码' : 'Autorouter 密码'} className="px-2.5 py-1.5 rounded-[7px] monet-input" />
           </div>
         </div>
 

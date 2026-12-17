@@ -531,7 +531,10 @@ export const StudioPane: React.FC<Props> = ({
           <div className="space-y-2.5 text-[13px]">
             <div className="flex items-center gap-1.5">
               <input
-                type="text"
+                type="search"
+                name="asn_feishu_prompt_hint"
+                autoComplete="off"
+                data-lpignore="true"
                 value={customPrompt}
                 onChange={(e) => setCustomPrompt(e.target.value)}
                 placeholder="可选：补充填写偏好"
@@ -673,6 +676,7 @@ export const StudioPane: React.FC<Props> = ({
                       ) : (
                         <input
                           type="text"
+                          autoComplete="off"
                           value={val}
                           onChange={(e) => setVal(e.target.value)}
                           className="w-full px-2.5 py-1 rounded-[7px] monet-input"
@@ -703,7 +707,10 @@ export const StudioPane: React.FC<Props> = ({
             ))}
           </div>
           <input
-            type="text"
+            type="search"
+            name="asn_bili_prompt_hint"
+            autoComplete="off"
+            data-lpignore="true"
             value={customPrompt}
             onChange={(e) => setCustomPrompt(e.target.value)}
             placeholder="补充要求（可选）"

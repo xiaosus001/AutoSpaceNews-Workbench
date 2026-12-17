@@ -138,6 +138,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
       </div>
 
       <div className="p-5 space-y-4 text-[13px] max-h-[80vh] overflow-y-auto bg-[#FAFBF9]">
+        {open && (<>
         {status.logged_in ? (
           <div className="p-3 rounded-[9px] bg-[#D5E2D5] border border-[#B4CBB4] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-[#2F6B4F] font-medium">
@@ -165,6 +166,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
               <label className="font-medium text-[#1B241E] block">飞书 App ID</label>
               <input
                 type="text"
+                autoComplete="off"
                 value={appId}
                 onChange={(e) => setAppId(e.target.value)}
                 placeholder="cli_xxxxxxxxxxxxxxxx"
@@ -177,6 +179,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
               </label>
               <input
                 type="password"
+                autoComplete="new-password"
                 value={appSecret}
                 onChange={(e) => setAppSecret(e.target.value)}
                 placeholder={status.has_app ? '留空保持原密钥' : '粘贴 App Secret'}
@@ -241,6 +244,7 @@ export const FeishuAuthModal: React.FC<Props> = ({
             {inspectInfo}
           </div>
         )}
+        </>)}
       </div>
     </dialog>
   )

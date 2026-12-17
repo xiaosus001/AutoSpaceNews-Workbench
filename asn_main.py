@@ -716,6 +716,32 @@ async def api_slides_profile_put(data: dict):
     return JSONResponse(content={"ok": True, "profile": prof})
 
 
+@app.get("/api/slides/template")
+async def api_slides_template_get():
+    import asn_slides
+    try:
+        return JSONResponse(content=asn_slides.inspect_template())
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.post("/api/slides/template")
+async def api_slides_template_upload(file: UploadFile = File(...)):
+    import asn_slides
+    try:
+        raw = await file.read()
+        res = asn_slides.save_uploaded_template(raw, file.filename or "template.pptx")
+        return JSONResponse(content=res)
+    except Exception as e:
+        return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
+
+
+@app.delete("/api/slides/template")
+async def api_slides_template_delete():
+    import asn_slides
+    return JSONResponse(content=asn_slides.clear_uploaded_template())
+
+
 @app.post("/api/slides/avatar")
 async def api_slides_avatar_upload(file: UploadFile = File(...)):
     import asn_slides
@@ -815,6 +841,7 @@ async def api_slides_export(data: dict):
         res = await asn_slides.build_pptx(slides_data, deck_title=deck_title)
         return JSONResponse(content={
             "ok": True,
+            "used_real_template": bool(res.get("used_real_template")),
             "file_id": res["file_id"],
             "filename": res["filename"],
             "slide_count": res["slide_count"],

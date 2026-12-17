@@ -266,6 +266,49 @@ export interface SlideFieldMapping {
   url: string
 }
 
+export interface SlideCategoryRule {
+  template_slide?: number
+  divider_slide?: number
+  section_label?: string
+}
+
+export interface TemplateShapeInfo {
+  key: string
+  kind: 'text' | 'image'
+  is_pic?: boolean
+  name: string
+  text: string
+  font_name?: string
+  font_pt?: number | null
+  run_count?: number
+  left_pct: number
+  top_pct: number
+  width_pct: number
+  height_pct: number
+}
+
+export interface TemplateSlideInfo {
+  index: number
+  hidden: boolean
+  layout_name: string
+  summary: string
+  text_count: number
+  image_count: number
+  shapes: TemplateShapeInfo[]
+  suggested_mapping: Record<string, string>
+}
+
+export interface SlidesTemplateInfo {
+  ok: boolean
+  has_template: boolean
+  template_name?: string
+  slide_count: number
+  width_in?: number
+  height_in?: number
+  slides: TemplateSlideInfo[]
+  profile?: SlidesProfile
+}
+
 export interface SlidesProfile {
   creator_name: string
   creator_avatar: string
@@ -278,6 +321,15 @@ export interface SlidesProfile {
   font_family: string
   min_font_pt: number
   field_mapping: SlideFieldMapping
+  has_template?: boolean
+  template_name?: string
+  template_slide_index?: number
+  export_mode?: 'generated_only' | 'keep_inherent'
+  keep_slides?: number[]
+  insert_after_slide?: number
+  slot_mappings?: Record<string, Record<string, string>>
+  category_order?: string[]
+  category_rules?: Record<string, SlideCategoryRule>
 }
 
 export interface BitableAttachment {
@@ -297,6 +349,8 @@ export interface SlideDraft {
   record_id: string
   page_num: number
   section_label: string
+  category?: string
+  template_slide_index?: number
   card_title: string
   headline: string
   commentary: string

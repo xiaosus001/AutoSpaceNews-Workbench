@@ -2,13 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Bold,
   Check,
   CheckSquare,
   CloudUpload,
   Copy,
   Download,
+  EyeOff,
   ExternalLink,
+  FileUp,
   Highlighter,
   Image as ImageIcon,
   Layers,
@@ -30,9 +33,11 @@ import type {
   BitableRecord,
   FeishuField,
   FeishuStatus,
+  SlideCategoryRule,
   SlideDraft,
   SlideFieldMapping,
   SlidesProfile,
+  SlidesTemplateInfo,
 } from '../types'
 
 interface Props {
@@ -128,7 +133,29 @@ const DEFAULT_PROFILE: SlidesProfile = {
   font_family: 'Microsoft YaHei',
   min_font_pt: 20,
   field_mapping: DEFAULT_MAPPING,
+  has_template: false,
+  template_name: '',
+  template_slide_index: 1,
+  export_mode: 'generated_only',
+  keep_slides: [],
+  insert_after_slide: 0,
+  slot_mappings: {},
+  category_order: [],
+  category_rules: {},
 }
+
+const SLOT_ROLES: { key: string; label: string; kind: 'text' | 'image' }[] = [
+  { key: 'section_label', label: '顶部板块名', kind: 'text' },
+  { key: 'card_title', label: '左卡短标题', kind: 'text' },
+  { key: 'commentary', label: '左卡短评/评价', kind: 'text' },
+  { key: 'company', label: '公司/机构', kind: 'text' },
+  { key: 'date', label: '日期（支持双色年/月日）', kind: 'text' },
+  { key: 'page_num', label: '页码/序号', kind: 'text' },
+  { key: 'headline', label: '右栏大标题', kind: 'text' },
+  { key: 'body', label: '右栏正文（支持加粗/标红）', kind: 'text' },
+  { key: 'lead_image', label: '左卡主图框', kind: 'image' },
+  { key: 'extra_image', label: '右侧副图框（可选）', kind: 'image' },
+]
 
 export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal, onToast }) => {
   // Bitable data
@@ -138,6 +165,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const [records, setRecords] = useState<BitableRecord[]>([])
   const [mapping, setMapping] = useState<SlideFieldMapping>(DEFAULT_MAPPING)
   const [profile, setProfile] = useState<SlidesProfile>(DEFAULT_PROFILE)
+
+  // Real .pptx template state
+  const [templateInfo, setTemplateInfo] = useState<SlidesTemplateInfo | null>(null)
+  const [uploadingTemplate, setUploadingTemplate] = useState(false)
 
   // Filters & selection
   const [searchQ, setSearchQ] = useState('')
@@ -162,8 +193,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const [lastExport, setLastExport] = useState<{ file_id: string; download_url: string; filename: string } | null>(null)
   const [lastImport, setLastImport] = useState<{ url: string; message: string; mode: string } | null>(null)
 
-  // Local profile modal
+  // Local profile & template modal
   const [showProfileModal, setShowProfileModal] = useState(false)
+  const [modalTab, setModalTab] = useState<'template' | 'order' | 'basic'>('template')
+  const [inspectSlideIdx, setInspectSlideIdx] = useState<number>(1)
   const [profileDraft, setProfileDraft] = useState<SlidesProfile>(DEFAULT_PROFILE)
   const [presetsInput, setPresetsInput] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
@@ -171,14 +204,22 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const supplementImgRef = useRef<HTMLInputElement>(null)
+  const templateInputRef = useRef<HTMLInputElement>(null)
 
-  const loadProfileOnly = async () => {
+  const loadProfileAndTemplate = async () => {
     try {
-      const res = await api.getSlidesProfile()
-      if (res.profile) {
-        setProfile(res.profile)
-        setProfileDraft(res.profile)
-        setPresetsInput((res.profile.section_presets || []).join('，'))
+      const [pRes, tRes] = await Promise.all([
+        api.getSlidesProfile().catch(() => null),
+        api.getSlidesTemplate().catch(() => null),
+      ])
+      if (pRes?.profile) {
+        setProfile(pRes.profile)
+        setProfileDraft(pRes.profile)
+        setPresetsInput((pRes.profile.section_presets || []).join('，'))
+        setInspectSlideIdx(pRes.profile.template_slide_index || 1)
+      }
+      if (tRes) {
+        setTemplateInfo(tRes)
       }
     } catch {
       // ignore
@@ -207,7 +248,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   }
 
   useEffect(() => {
-    loadProfileOnly()
+    loadProfileAndTemplate()
   }, [])
 
   useEffect(() => {
@@ -232,15 +273,19 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     return Array.isArray(v) ? v.filter((x) => x && x.file_token) : []
   }
 
-  // Distinct filter options
+  // Distinct category options (union of table schema options + actual cell values)
   const categoryOptions = useMemo(() => {
     const s = new Set<string>()
+    const catField = fields.find((f) => f.field_name === mapping.category)
+    if (catField?.options?.length) {
+      catField.options.forEach((o) => o && s.add(o))
+    }
     for (const r of records) {
       const c = cellText(r, 'category')
       if (c) c.split(',').forEach((x) => x.trim() && s.add(x.trim()))
     }
     return Array.from(s)
-  }, [records, mapping.category])
+  }, [records, fields, mapping.category])
 
   const authorOptions = useMemo(() => {
     const s = new Set<string>()
@@ -281,11 +326,22 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
   const toggleSelectAllFiltered = () => {
     const allSelected = filteredRecords.length > 0 && filteredRecords.every((r) => selectedIds.has(r.record_id))
-    if (allSelected) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(filteredRecords.map((r) => r.record_id)))
+    if (allSelected) setSelectedIds(new Set())
+    else setSelectedIds(new Set(filteredRecords.map((r) => r.record_id)))
+  }
+
+  const sortQueueByCategoryOrder = (list: SlideDraft[], order: string[], baseNum: number): SlideDraft[] => {
+    if (!order.length) {
+      return list.map((s, i) => ({ ...s, page_num: baseNum + i }))
     }
+    const rankOf = (cat?: string) => {
+      const c = (cat || '').trim()
+      const idx = order.findIndex((o) => o && (c === o || c.includes(o)))
+      return idx >= 0 ? idx : Math.max(0, order.length - 1)
+    }
+    const indexed = list.map((s, i) => ({ s, i, r: rankOf(s.category) }))
+    indexed.sort((a, b) => (a.r !== b.r ? a.r - b.r : a.i - b.i))
+    return indexed.map(({ s }, idx) => ({ ...s, page_num: baseNum + idx }))
   }
 
   const handleGenerateSelected = async (useAi: boolean) => {
@@ -295,27 +351,37 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       return
     }
     const basePage = slides.length > 0 ? Math.max(...slides.map((s) => s.page_num)) + 1 : startPage
+    const catOrder = profile.category_order || []
+    const catRules = profile.category_rules || {}
+
     if (!useAi) {
-      const direct: SlideDraft[] = chosen.map((r, i) => ({
-        id: `slide_${Date.now()}_${i}`,
-        record_id: r.record_id,
-        page_num: basePage + i,
-        section_label: profile.default_section || '新闻速览',
-        card_title: cellText(r, 'title').slice(0, 22) || '未命名资讯',
-        headline: cellText(r, 'title') || '未命名资讯',
-        commentary: '',
-        body_markup: cellText(r, 'summary') || cellText(r, 'title'),
-        company: cellText(r, 'company'),
-        date: cellText(r, 'date') || new Date().toISOString().slice(0, 10),
-        images: cellImages(r).map((a) => `/api/slides/media/${a.file_token}`),
-        mode: 'preserve',
-        raw_summary: cellText(r, 'summary'),
-        raw_title: cellText(r, 'title'),
-      }))
-      setSlides((prev) => [...prev, ...direct])
-      setActiveSlideId(direct[0].id)
+      const rawDirect: SlideDraft[] = chosen.map((r, i) => {
+        const cat = cellText(r, 'category')
+        const rule: SlideCategoryRule = catRules[cat] || {}
+        return {
+          id: `slide_${Date.now()}_${i}`,
+          record_id: r.record_id,
+          page_num: basePage + i,
+          section_label: rule.section_label || profile.default_section || '新闻速览',
+          category: cat,
+          template_slide_index: rule.template_slide || profile.template_slide_index || 1,
+          card_title: cellText(r, 'title').slice(0, 22) || '未命名资讯',
+          headline: cellText(r, 'title') || '未命名资讯',
+          commentary: '',
+          body_markup: cellText(r, 'summary') || cellText(r, 'title'),
+          company: cellText(r, 'company'),
+          date: cellText(r, 'date') || new Date().toISOString().slice(0, 10),
+          images: cellImages(r).map((a) => `/api/slides/media/${a.file_token}`),
+          mode: 'preserve',
+          raw_summary: cellText(r, 'summary'),
+          raw_title: cellText(r, 'title'),
+        }
+      })
+      const merged = sortQueueByCategoryOrder([...slides, ...rawDirect], catOrder, startPage)
+      setSlides(merged)
+      setActiveSlideId(rawDirect[0].id)
       setSelectedIds(new Set())
-      onToast(`已直接加入 ${direct.length} 页（0 Token）`, 'success')
+      onToast(`已直接加入 ${rawDirect.length} 页（0 Token，已按分类顺序排列）`, 'success')
       return
     }
 
@@ -329,13 +395,14 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         section_label: profile.default_section || '新闻速览',
       })
       const created = res.slides || []
-      setSlides((prev) => [...prev, ...created])
+      const merged = sortQueueByCategoryOrder([...slides, ...created], catOrder, startPage)
+      setSlides(merged)
       if (created.length) setActiveSlideId(created[0].id)
       setSelectedIds(new Set())
       setLastExport(null)
       onToast(
         res.used_ai
-          ? `已 AI 加工 ${created.length} 页幻灯片（自动标粗/标红与短评）`
+          ? `已 AI 加工 ${created.length} 页并按模板分类排序`
           : `未配置 AI Key，已按原文导入 ${created.length} 页`,
         'success',
       )
@@ -434,6 +501,19 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     setLastExport(null)
   }
 
+  const handleSortQueueNow = () => {
+    if (!slides.length) return
+    const order = profile.category_order || []
+    if (!order.length) {
+      openSettingsModal('order')
+      onToast('请先在「分类排序」中设置各分类的先后顺序', 'info')
+      return
+    }
+    setSlides((prev) => sortQueueByCategoryOrder(prev, order, startPage))
+    setLastExport(null)
+    onToast('已按模板分类顺序重新排列并更新页码', 'success')
+  }
+
   const addBlankSlide = () => {
     const nextPage = slides.length > 0 ? Math.max(...slides.map((s) => s.page_num)) + 1 : startPage
     const blank: SlideDraft = {
@@ -441,6 +521,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       record_id: '',
       page_num: nextPage,
       section_label: profile.default_section || '新闻速览',
+      template_slide_index: profile.template_slide_index || 1,
       card_title: '自定义新闻短标题',
       headline: '在此输入右侧主标题',
       commentary: '一句话点评或背景补充',
@@ -511,6 +592,39 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     }
   }
 
+  const handleTemplateUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadingTemplate(true)
+    try {
+      const res = await api.uploadSlidesTemplate(file)
+      setTemplateInfo(res)
+      if (res.profile) {
+        setProfile(res.profile)
+        setProfileDraft(res.profile)
+        setInspectSlideIdx(res.profile.template_slide_index || 1)
+      }
+      onToast(`已载入真实模板「${res.template_name}」（共 ${res.slide_count} 页），仅存本地不进 Git`, 'success')
+    } catch (err: any) {
+      onToast(err.message || '上传 .pptx 模板失败', 'error')
+    } finally {
+      setUploadingTemplate(false)
+    }
+  }
+
+  const handleDeleteTemplate = async () => {
+    try {
+      const res = await api.deleteSlidesTemplate()
+      setTemplateInfo({ ok: true, has_template: false, slide_count: 0, slides: [] })
+      setProfile(res.profile)
+      setProfileDraft(res.profile)
+      onToast('已移除本地 .pptx 模板', 'info')
+    } catch (err: any) {
+      onToast(err.message || '移除失败', 'error')
+    }
+  }
+
   const handleExportPptx = async () => {
     if (!slides.length) {
       onToast('队列为空，请先选择记录生成幻灯片', 'error')
@@ -526,7 +640,12 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       document.body.appendChild(a)
       a.click()
       a.remove()
-      onToast(`已生成并下载 ${res.filename}（共 ${res.slide_count} 页）`, 'success')
+      onToast(
+        res.used_real_template
+          ? `已按真实模板深度克隆导出 ${res.filename}（共 ${res.slide_count} 页，原字体/格式/隐藏页已保留）`
+          : `已导出 ${res.filename}（共 ${res.slide_count} 页，建议上传真实 .pptx 模板以 100% 沿用原格式）`,
+        'success',
+      )
     } catch (e: any) {
       onToast(e.message || '导出 .pptx 失败', 'error')
     } finally {
@@ -569,6 +688,26 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     }
   }
 
+  const openSettingsModal = (tab: 'template' | 'order' | 'basic' = 'template') => {
+    // Merge discovered Bitable categories into category_order so user can immediately sort them
+    const existingOrder = [...(profile.category_order || [])]
+    for (const c of categoryOptions) {
+      if (c && !existingOrder.includes(c)) existingOrder.push(c)
+    }
+    setProfileDraft({
+      ...profile,
+      field_mapping: mapping,
+      category_order: existingOrder,
+      category_rules: { ...(profile.category_rules || {}) },
+      slot_mappings: JSON.parse(JSON.stringify(profile.slot_mappings || {})),
+      keep_slides: [...(profile.keep_slides || [])],
+    })
+    setPresetsInput((profile.section_presets || []).join('，'))
+    setInspectSlideIdx(profile.template_slide_index || 1)
+    setModalTab(tab)
+    setShowProfileModal(true)
+  }
+
   const handleSaveProfile = async () => {
     setSavingProfile(true)
     try {
@@ -587,7 +726,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       setProfile(res.profile)
       setMapping(res.profile.field_mapping || mapping)
       setShowProfileModal(false)
-      onToast('已保存本地模板配置', 'success')
+      onToast('已保存真实模板映射与排序配置（仅存本地）', 'success')
     } catch (e: any) {
       onToast(e.message || '保存配置失败', 'error')
     } finally {
@@ -595,54 +734,126 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     }
   }
 
-  // Live preview computed values
+  // Selected template slide metadata for slot-mapping UI
+  const currentInspectSlide = useMemo(() => {
+    const list = templateInfo?.slides || []
+    return list.find((s) => s.index === inspectSlideIdx) || list[0] || null
+  }, [templateInfo, inspectSlideIdx])
+
+  const getDraftSlotMap = (slideIdx: number): Record<string, string> => {
+    const saved = profileDraft.slot_mappings?.[String(slideIdx)]
+    const slideMeta = templateInfo?.slides?.find((s) => s.index === slideIdx)
+    return { ...(slideMeta?.suggested_mapping || {}), ...(saved || {}) }
+  }
+
+  const setDraftSlot = (slideIdx: number, role: string, shapeKey: string) => {
+    const curMap = getDraftSlotMap(slideIdx)
+    curMap[role] = shapeKey
+    setProfileDraft({
+      ...profileDraft,
+      slot_mappings: {
+        ...(profileDraft.slot_mappings || {}),
+        [String(slideIdx)]: curMap,
+      },
+    })
+  }
+
+  const toggleKeepSlide = (idx: number) => {
+    const cur = new Set(profileDraft.keep_slides || [])
+    if (cur.has(idx)) cur.delete(idx)
+    else cur.add(idx)
+    setProfileDraft({ ...profileDraft, keep_slides: Array.from(cur).sort((a, b) => a - b) })
+  }
+
+  const moveCategoryOrder = (idx: number, dir: -1 | 1) => {
+    const list = [...(profileDraft.category_order || [])]
+    const target = idx + dir
+    if (target < 0 || target >= list.length) return
+    ;[list[idx], list[target]] = [list[target], list[idx]]
+    setProfileDraft({ ...profileDraft, category_order: list })
+  }
+
+  const updateCategoryRule = (cat: string, patch: Partial<SlideCategoryRule>) => {
+    const cur = { ...(profileDraft.category_rules || {}) }
+    cur[cat] = { ...(cur[cat] || {}), ...patch }
+    setProfileDraft({ ...profileDraft, category_rules: cur })
+  }
+
   const previewDate = activeSlide ? formatSplitDate(activeSlide.date) : ['2026', '.01.01']
   const avatarUrl = profile.creator_avatar ? `/api/slides/avatar/${profile.creator_avatar}` : ''
+  const hasRealTpl = Boolean(templateInfo?.has_template)
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#E9EDE9] overflow-hidden">
+      {/* Hidden template file input */}
+      <input
+        ref={templateInputRef}
+        type="file"
+        accept=".pptx"
+        className="hidden"
+        onChange={handleTemplateUpload}
+      />
+
       {/* Top Sub-bar */}
       <div className="shrink-0 bg-[#FAFBF9] border-b border-[#D4DDD4] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
           <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#1B241E]">
             <Layers className="w-4 h-4 text-[#3B6E52]" />
             <span>PPT 工坊</span>
           </div>
+          {hasRealTpl ? (
+            <button
+              type="button"
+              onClick={() => openSettingsModal('template')}
+              className="text-[12px] text-[#2F6B4F] bg-[#D5E2D5] border border-[#B4CBB4] px-2.5 py-0.5 rounded-[6px] flex items-center gap-1.5 hover:bg-[#C5D8C5] crisp-transition"
+              title="当前严格沿用此真实 .pptx 模板克隆填文案，点击配置槽位与固有隐藏页"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span className="truncate max-w-[240px]">
+                真实模板：{templateInfo?.template_name}（默认第 {profile.template_slide_index || 1} 页）
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={uploadingTemplate}
+              onClick={() => templateInputRef.current?.click()}
+              className="text-[12px] text-[#A36733] bg-[#F4EBDF] border border-[#E7D4C0] px-2.5 py-0.5 rounded-[6px] flex items-center gap-1.5 hover:bg-[#EDE0CE] crisp-transition"
+              title="在飞书幻灯片右上角导出 .pptx 上传到这里，100% 沿用原模板字体与版式"
+            >
+              {uploadingTemplate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+              <span>上传原云文档导出的 .pptx 模板（严格保真）</span>
+            </button>
+          )}
           {tableTitle && (
-            <span className="text-[12px] text-[#46544A] bg-[#F1F4F1] border border-[#D4DDD4] px-2 py-0.5 rounded-[6px] truncate max-w-[240px]">
-              数据源：{tableTitle}（{records.length} 条）
+            <span className="hidden xl:inline text-[12px] text-[#46544A] bg-[#F1F4F1] border border-[#D4DDD4] px-2 py-0.5 rounded-[6px] truncate max-w-[200px]">
+              表格：{tableTitle}（{records.length} 条）
             </span>
           )}
-          <span className="hidden xl:inline text-[11px] text-[#6C7B70]">
-            只读拉取多维表格 · 1:1 两栏卡片 .pptx · 个人云空间安全导入
-          </span>
         </div>
 
         <div className="flex items-center gap-2">
           <input
             type="text"
+            autoComplete="off"
             value={deckTitle}
             onChange={(e) => setDeckTitle(e.target.value)}
             placeholder="输出文件名"
-            className="w-44 px-2.5 py-1 text-[12px] rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E] focus:outline-none focus:border-[#3B6E52]"
+            className="w-40 px-2.5 py-1 text-[12px] rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E] focus:outline-none focus:border-[#3B6E52]"
           />
           <button
             type="button"
-            onClick={() => {
-              setProfileDraft({ ...profile, field_mapping: mapping })
-              setPresetsInput((profile.section_presets || []).join('，'))
-              setShowProfileModal(true)
-            }}
-            className="px-2.5 py-1 rounded-[7px] text-[12px] font-medium bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] hover:border-[#BCC9BC] flex items-center gap-1.5"
+            onClick={() => openSettingsModal('template')}
+            className="px-2.5 py-1 rounded-[7px] text-[12px] font-medium bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] hover:border-[#BCC9BC] flex items-center gap-1.5 crisp-transition"
           >
             <Settings2 className="w-3.5 h-3.5" />
-            <span>本地模板设置</span>
+            <span>模板与排序配置</span>
           </button>
           <button
             type="button"
             disabled={exporting || !slides.length}
             onClick={handleExportPptx}
-            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#1B241E] text-white hover:bg-[#2A382F] disabled:opacity-45 flex items-center gap-1.5"
+            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#1B241E] text-white hover:bg-[#2A382F] disabled:opacity-45 flex items-center gap-1.5 crisp-transition"
           >
             {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
             <span>下载 .pptx ({slides.length})</span>
@@ -651,8 +862,8 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             type="button"
             disabled={importingFeishu || !slides.length || !feishu.logged_in}
             onClick={handleImportFeishu}
-            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center gap-1.5"
-            title="上传/导入到你自己的个人飞书云空间，不触动共享文档"
+            className="px-3 py-1 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center gap-1.5 crisp-transition"
+            title="上传/导入到你自己的个人飞书云空间，绝不改动或替换共享文档"
           >
             {importingFeishu ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CloudUpload className="w-3.5 h-3.5" />}
             <span>导入个人飞书</span>
@@ -662,7 +873,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
       {/* Feishu Import Result Banner */}
       {lastImport && (
-        <div className="shrink-0 bg-[#D5E2D5] border-b border-[#B4CBB4] px-4 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[#2F6353]">
+        <div className="shrink-0 bg-[#D5E2D5] border-b border-[#B4CBB4] px-4 py-1.5 flex items-center justify-between gap-2 text-[12px] text-[#2F6B4F]">
           <div className="flex items-center gap-2 min-w-0">
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{lastImport.message}</span>
@@ -720,7 +931,8 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[#6C7B70] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="text"
+                    type="search"
+                    autoComplete="off"
                     value={searchQ}
                     onChange={(e) => setSearchQ(e.target.value)}
                     placeholder="搜标题 / 摘要 / 机构..."
@@ -801,6 +1013,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     const imgs = cellImages(r)
                     const title = cellText(r, 'title') || '(无标题)'
                     const company = cellText(r, 'company')
+                    const cat = cellText(r, 'category')
                     const date = cellText(r, 'date')
                     const author = cellText(r, 'author')
                     return (
@@ -821,6 +1034,9 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                         <div className="min-w-0 flex-1">
                           <div className="text-[12px] font-medium text-[#1B241E] line-clamp-2 leading-snug">{title}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#6C7B70]">
+                            {cat && (
+                              <span className="px-1.5 py-0.2 rounded bg-[#D5E2D5] text-[#2F6B4F]">{cat}</span>
+                            )}
                             {company && (
                               <span className="px-1.5 py-0.2 rounded bg-[#E1E9E1] text-[#46544A]">{company}</span>
                             )}
@@ -870,7 +1086,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center justify-center gap-1.5"
                   >
                     {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>AI 生成幻灯片 ({selectedIds.size})</span>
+                    <span>AI 填入模板 ({selectedIds.size})</span>
                   </button>
                   <button
                     type="button"
@@ -890,15 +1106,26 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         {/* ══ MIDDLE: Queue & Slide Editor (4 cols) ══ */}
         <section className="lg:col-span-4 min-h-[420px] lg:min-h-0 flex flex-col bg-[#FAFBF9] border border-[#D4DDD4] rounded-[10px] overflow-hidden">
           <div className="px-3 py-2 border-b border-[#D4DDD4] flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#1B241E]">2. 队列与内容精修 ({slides.length})</span>
-            <button
-              type="button"
-              onClick={addBlankSlide}
-              className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1"
-            >
-              <Plus className="w-3 h-3" />
-              <span>空白页</span>
-            </button>
+            <span className="text-[13px] font-semibold text-[#1B241E]">2. 队列排序与文案精修 ({slides.length})</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSortQueueNow}
+                className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#3B6E52] flex items-center gap-1"
+                title="按你在「模板与排序配置 → 分类排序」设定的先后顺序一键排好队列"
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                <span>按分类重排</span>
+              </button>
+              <button
+                type="button"
+                onClick={addBlankSlide}
+                className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#1B241E] flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>空白页</span>
+              </button>
+            </div>
           </div>
 
           {/* Slide Queue Strip */}
@@ -917,7 +1144,16 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     }`}
                   >
                     <span className="tabular-nums opacity-80">#{s.page_num}</span>
-                    <span className="max-w-[90px] truncate">{s.card_title || '未命名'}</span>
+                    {s.category && (
+                      <span
+                        className={`px-1 rounded text-[10px] ${
+                          isAct ? 'bg-white/20 text-white' : 'bg-[#D5E2D5] text-[#2F6B4F]'
+                        }`}
+                      >
+                        {s.category.slice(0, 4)}
+                      </span>
+                    )}
+                    <span className="max-w-[82px] truncate">{s.card_title || '未命名'}</span>
                     {isAct && (
                       <span className="flex items-center gap-0.5 ml-1">
                         <button
@@ -928,7 +1164,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                             moveSlide(s.id, -1)
                           }}
                           className="p-0.5 hover:bg-white/20 rounded disabled:opacity-30"
-                          title="上移"
+                          title="手动上移"
                         >
                           <ArrowUp className="w-3 h-3" />
                         </button>
@@ -940,7 +1176,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                             moveSlide(s.id, 1)
                           }}
                           className="p-0.5 hover:bg-white/20 rounded disabled:opacity-30"
-                          title="下移"
+                          title="手动下移"
                         >
                           <ArrowDown className="w-3 h-3" />
                         </button>
@@ -966,28 +1202,45 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
           {/* Active Slide Form */}
           {!activeSlide ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[12px] text-[#6C7B70] gap-2">
-              <p>从左侧勾选多维表格记录后，点击「AI 生成幻灯片」</p>
-              <p className="text-[11px]">支持随时修改加粗、标红、短评、页码与配图顺序</p>
+              <p>从左侧勾选多维表格记录后，点击「AI 填入模板」</p>
+              <p className="text-[11px]">支持按模板分类自动排序、手动上下调整顺序、微调加粗与标红</p>
             </div>
           ) : (
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
-              {/* Section label & Per-slide AI mode switcher */}
+              {/* Template slide binding + AI mode switcher */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1">
-                  {(profile.section_presets || []).map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => updateActiveSlide({ section_label: preset })}
-                      className={`px-2 py-0.5 rounded-[6px] text-[11px] border ${
-                        activeSlide.section_label === preset
-                          ? 'bg-[#D5E2D5] border-[#3B6E52] text-[#3B6E52] font-medium'
-                          : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A]'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
+                  {hasRealTpl && templateInfo?.slides?.length ? (
+                    <label className="flex items-center gap-1 text-[11px] text-[#46544A]">
+                      <span>套用模板页</span>
+                      <select
+                        value={activeSlide.template_slide_index || profile.template_slide_index || 1}
+                        onChange={(e) => updateActiveSlide({ template_slide_index: Number(e.target.value) })}
+                        className="px-1.5 py-0.5 rounded-[6px] bg-[#D5E2D5] border border-[#B4CBB4] text-[#2F6B4F] font-medium max-w-[160px]"
+                      >
+                        {templateInfo.slides.map((ts) => (
+                          <option key={ts.index} value={ts.index}>
+                            第{ts.index}页{ts.hidden ? '(隐藏)' : ''} {ts.summary.slice(0, 14)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    (profile.section_presets || []).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => updateActiveSlide({ section_label: preset })}
+                        className={`px-2 py-0.5 rounded-[6px] text-[11px] border ${
+                          activeSlide.section_label === preset
+                            ? 'bg-[#D5E2D5] border-[#3B6E52] text-[#3B6E52] font-medium'
+                            : 'bg-[#F1F4F1] border-[#D4DDD4] text-[#46544A]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))
+                  )}
                 </div>
                 <div className="flex items-center gap-1">
                   <button
@@ -995,7 +1248,6 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     disabled={regeneratingId === activeSlide.id}
                     onClick={() => handleRegenerateSingle('condense')}
                     className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#3B6E52]"
-                    title="AI 精炼为 120~200 字要点并标红"
                   >
                     精炼要点
                   </button>
@@ -1004,7 +1256,6 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     disabled={regeneratingId === activeSlide.id}
                     onClick={() => handleRegenerateSingle('preserve')}
                     className="px-2 py-0.5 rounded-[6px] text-[11px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#46544A] hover:text-[#3B6E52]"
-                    title="保留原文内容，仅由 AI 标粗与标红"
                   >
                     原文标重点
                   </button>
@@ -1013,9 +1264,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
               <div className="grid grid-cols-3 gap-2">
                 <label className="col-span-2 block">
-                  <span className="text-[11px] text-[#6C7B70]">顶部板块名称</span>
+                  <span className="text-[11px] text-[#6C7B70]">顶部板块名称（留空则保持模板原字）</span>
                   <input
                     type="text"
+                    autoComplete="off"
                     value={activeSlide.section_label}
                     onChange={(e) => updateActiveSlide({ section_label: e.target.value })}
                     className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
@@ -1034,9 +1286,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="text-[11px] text-[#6C7B70]">左卡短标题（蓝字）</span>
+                  <span className="text-[11px] text-[#6C7B70]">左卡短标题</span>
                   <input
                     type="text"
+                    autoComplete="off"
                     value={activeSlide.card_title}
                     onChange={(e) => updateActiveSlide({ card_title: e.target.value })}
                     className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
@@ -1046,6 +1299,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   <span className="text-[11px] text-[#6C7B70]">公司 / 机构</span>
                   <input
                     type="text"
+                    autoComplete="off"
                     value={activeSlide.company}
                     onChange={(e) => updateActiveSlide({ company: e.target.value })}
                     className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
@@ -1058,9 +1312,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   <span className="text-[11px] text-[#6C7B70]">左卡评价 / 一句话短评</span>
                   <input
                     type="text"
+                    autoComplete="off"
                     value={activeSlide.commentary}
                     onChange={(e) => updateActiveSlide({ commentary: e.target.value })}
-                    placeholder="例：一句犀利点评或看点提示"
+                    placeholder="一句犀利点评或看点提示"
                     className="mt-0.5 w-full px-2.5 py-1 text-[12px] rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
                   />
                 </label>
@@ -1076,9 +1331,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               </div>
 
               <label className="block">
-                <span className="text-[11px] text-[#6C7B70]">右栏大标题（黑粗）</span>
+                <span className="text-[11px] text-[#6C7B70]">右栏大标题</span>
                 <input
                   type="text"
+                  autoComplete="off"
                   value={activeSlide.headline}
                   onChange={(e) => updateActiveSlide({ headline: e.target.value })}
                   className="mt-0.5 w-full px-2.5 py-1 text-[12px] font-medium rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[#1B241E]"
@@ -1088,13 +1344,12 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               {/* Body Markup Editor + Formatting Toolbar */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] text-[#6C7B70]">右栏正文（≥{profile.min_font_pt}pt）</span>
+                  <span className="text-[11px] text-[#6C7B70]">右栏正文（沿用原框字体，下限 {profile.min_font_pt}pt）</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => wrapSelection('**')}
                       className="px-1.5 py-0.5 rounded bg-[#F1F4F1] border border-[#D4DDD4] text-[11px] text-[#1B241E] hover:bg-[#E1E9E1] flex items-center gap-0.5"
-                      title="选中文字后点击加粗 (**文字**)"
                     >
                       <Bold className="w-3 h-3" />
                       <span>加粗</span>
@@ -1103,7 +1358,6 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       type="button"
                       onClick={() => wrapSelection('==')}
                       className="px-1.5 py-0.5 rounded bg-[#F1F4F1] border border-[#D4DDD4] text-[11px] text-[#D93025] hover:bg-[#E1E9E1] flex items-center gap-0.5"
-                      title="选中文字后点击标红 (==文字==)"
                     >
                       <Highlighter className="w-3 h-3" />
                       <span>标红</span>
@@ -1112,7 +1366,6 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       type="button"
                       onClick={handleCopyRichBody}
                       className="px-2 py-0.5 rounded bg-[#D5E2D5] border border-[#BCC9BC] text-[11px] text-[#3B6E52] font-medium hover:bg-[#C5D8C5] flex items-center gap-1"
-                      title="复制带加粗/标红格式的富文本，可直接粘贴到原飞书幻灯片 Layout_01 文本框"
                     >
                       <Copy className="w-3 h-3" />
                       <span>复制富文本</span>
@@ -1131,9 +1384,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
               {/* Images Manager */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] text-[#6C7B70]">
-                    配图（第 1 张放左卡主图，其余放右侧配图区）
-                  </span>
+                  <span className="text-[11px] text-[#6C7B70]">配图（第 1 张替换模板主图框，其余放右侧配图区）</span>
                   <button
                     type="button"
                     onClick={() => supplementImgRef.current?.click()}
@@ -1152,7 +1403,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 </div>
                 {activeSlide.images.length === 0 ? (
                   <div className="p-3 rounded-[7px] border border-dashed border-[#BCC9BC] text-center text-[11px] text-[#6C7B70]">
-                    当前无配图，可点击右上「补传图片」，或留白占位导出后再贴图
+                    当前无配图（导出时将完整保留原模板的占位图框，也可点击右上补传）
                   </div>
                 ) : (
                   <div className="grid grid-cols-4 gap-2">
@@ -1201,10 +1452,12 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
           )}
         </section>
 
-        {/* ══ RIGHT: 16:9 Live WYSIWYG Preview (5 cols) ══ */}
+        {/* ══ RIGHT: 16:9 Live Preview (5 cols) ══ */}
         <section className="lg:col-span-5 min-h-[360px] lg:min-h-0 flex flex-col bg-[#FAFBF9] border border-[#D4DDD4] rounded-[10px] overflow-hidden">
           <div className="px-3 py-2 border-b border-[#D4DDD4] flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#1B241E]">3. 16:9 版式实时预览</span>
+            <span className="text-[13px] font-semibold text-[#1B241E]">
+              3. 内容校对预览 {hasRealTpl ? '（导出严格按真实 .pptx 模板渲染）' : ''}
+            </span>
             {activeSlide && (
               <span className="text-[11px] text-[#6C7B70] tabular-nums">
                 第 {slides.findIndex((s) => s.id === activeSlide.id) + 1} / {slides.length} 页 · 页码 #{activeSlide.page_num}
@@ -1214,7 +1467,14 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
 
           <div className="flex-1 min-h-0 p-4 flex flex-col items-center justify-center bg-[#E1E9E1] overflow-y-auto">
             {!activeSlide ? (
-              <div className="text-[12px] text-[#6C7B70]">选择或生成幻灯片后，此处将实时渲染 16:9 两栏预览</div>
+              <div className="text-[12px] text-[#6C7B70] text-center space-y-2 max-w-md">
+                <p>选择或生成幻灯片后，此处将实时展示文案、加粗/标红与配图校对预览</p>
+                {!hasRealTpl && (
+                  <p className="text-[11px] text-[#46544A]">
+                    提示：点顶部「上传原云文档导出的 .pptx 模板」即可 100% 沿用你云文档的原字体、圆角阴影与隐藏页，绝不自创模板。
+                  </p>
+                )}
+              </div>
             ) : (
               <div className="w-full max-w-[680px] aspect-[16/9] bg-white rounded-[8px] border border-[#BCC9BC] shadow-sm p-[3.2%] flex flex-col overflow-hidden select-none">
                 {/* Slide Top Header */}
@@ -1223,7 +1483,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     className="font-bold tracking-tight truncate"
                     style={{ color: profile.accent_color, fontSize: 'clamp(12px, 1.5vw, 18px)' }}
                   >
-                    {activeSlide.section_label || '新闻速览'}
+                    {activeSlide.section_label || '（保持模板原板块名）'}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {profile.creator_name && (
@@ -1244,13 +1504,13 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 {/* Slide 2-Column Body */}
                 <div className="flex-1 min-h-0 grid grid-cols-12 gap-[3%] pt-[2.6%]">
                   {/* Left 1/3 Shadowed White Card */}
-                  <div className="col-span-4 bg-white rounded-[6px] border border-[#E2E6EE] shadow-[2px_3px_8px_rgba(26,29,38,0.10)] p-[4%] flex flex-col justify-between min-h-0 overflow-hidden">
+                  <div className="col-span-4 bg-white rounded-[6px] border border-[#E2E6EE] shadow-[2px_3px_8px_rgba(27,36,30,0.10)] p-[4%] flex flex-col justify-between min-h-0 overflow-hidden">
                     <div className="space-y-1.5 min-h-0">
                       <div className="w-full aspect-[4/2.8] rounded-[4px] overflow-hidden bg-[#F4F6FA] border border-[#E6E9F0] flex items-center justify-center">
                         {activeSlide.images[0] ? (
                           <img src={activeSlide.images[0]} alt="" className="w-full h-full object-cover" />
                         ) : (
-                          <span className="text-[10px] text-[#9CA3AF]">待补充配图</span>
+                          <span className="text-[10px] text-[#9CA3AF]">保留模板原占位图</span>
                         )}
                       </div>
                       <div
@@ -1324,7 +1584,6 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                         ))}
                     </div>
 
-                    {/* Supporting images */}
                     {activeSlide.images.length > 1 && (
                       <div
                         className="mt-2 grid gap-1.5 shrink-0 h-[34%]"
@@ -1345,170 +1604,487 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             )}
 
             {/* Helper Tip */}
-            <div className="mt-3 max-w-[680px] w-full text-[11px] text-[#46544A] bg-[#FAFBF9] border border-[#D4DDD4] rounded-[8px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-              <span>
-                导出 `.pptx` 或导入个人飞书后，可直接 <b>Ctrl+C / Ctrl+V</b> 粘贴到协作幻灯片的空白页；若使用原文档母版，点中间「复制富文本」即可保留加粗与标红。
-              </span>
+            <div className="mt-3 max-w-[680px] w-full text-[11px] text-[#46544A] bg-[#FAFBF9] border border-[#D4DDD4] rounded-[8px] px-3 py-2">
+              {hasRealTpl ? (
+                <span>
+                  当前已开启<strong>真实模板严格保真模式</strong>：导出 `.pptx` 将直接深度克隆原模板页 XML，原字体、颜色、圆角阴影、Logo 与你勾选的固有/隐藏页将 100% 保留，仅填入上方文案与图片。
+                </span>
+              ) : (
+                <span>
+                  尚未上传真实 `.pptx` 模板：在飞书幻灯片右上角点「导出为 PPTX」下载一次，点击顶部按钮上传到这里（仅存本机，不进 Git），即可严格沿用原模板格式。
+                </span>
+              )}
             </div>
           </div>
         </section>
       </div>
 
-      {/* Local Profile & Field Mapping Modal */}
+      {/* ══ Local Template, Slot Mapping & Category Ordering Modal ══ */}
       {showProfileModal && (
         <div
           className="fixed inset-0 z-50 bg-[#1B241E]/40 flex items-center justify-center p-4"
           onClick={() => setShowProfileModal(false)}
         >
           <div
-            className="w-full max-w-xl bg-[#FAFBF9] border border-[#D4DDD4] rounded-[12px] overflow-hidden shadow-lg monet-sheet-enter"
+            className="w-full max-w-3xl bg-[#FAFBF9] border border-[#D4DDD4] rounded-[12px] overflow-hidden shadow-lg monet-sheet-enter"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-[#D4DDD4] flex items-center justify-between">
-              <span className="text-[14px] font-semibold text-[#1B241E]">本地模板设置（仅存本机，不进入 Git）</span>
+            <div className="px-4 py-3 border-b border-[#D4DDD4] flex items-center justify-between bg-[#F1F4F1]">
+              <div className="flex items-center gap-3">
+                <span className="text-[14px] font-semibold text-[#1B241E]">真实模板与排序配置（仅存本机，不进 Git）</span>
+              </div>
               <button type="button" onClick={() => setShowProfileModal(false)} className="text-[#6C7B70] hover:text-[#1B241E]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto text-[12px]">
-              {/* Creator Identity */}
-              <div className="grid grid-cols-3 gap-3 items-center">
-                <label className="col-span-2 block">
-                  <span className="text-[#46544A]">右上角制作人昵称</span>
-                  <input
-                    type="text"
-                    value={profileDraft.creator_name}
-                    onChange={(e) => setProfileDraft({ ...profileDraft, creator_name: e.target.value })}
-                    placeholder="填写你的署名（可留空）"
-                    className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
-                  />
-                </label>
-                <div>
-                  <span className="text-[#46544A] block mb-1">圆形头像</span>
-                  <div className="flex items-center gap-2">
-                    {profileDraft.creator_avatar ? (
-                      <img
-                        src={`/api/slides/avatar/${profileDraft.creator_avatar}`}
-                        alt=""
-                        className="w-9 h-9 rounded-full object-cover border border-[#D4DDD4]"
-                      />
-                    ) : (
-                      <div className="w-9 h-9 rounded-full bg-[#E1E9E1] border border-[#D4DDD4]" />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="px-2.5 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] hover:bg-[#E1E9E1]"
-                    >
-                      上传
-                    </button>
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleAvatarUpload}
-                    />
-                  </div>
-                </div>
-              </div>
 
-              {/* Section Presets */}
-              <label className="block">
-                <span className="text-[#46544A]">常用板块标题预设（逗号分隔）</span>
-                <input
-                  type="text"
-                  value={presetsInput}
-                  onChange={(e) => setPresetsInput(e.target.value)}
-                  placeholder="新闻速览，重点专题，特别关注"
-                  className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
-                />
-              </label>
+            {/* Modal Tabs */}
+            <div className="px-4 pt-2.5 border-b border-[#D4DDD4] bg-[#FAFBF9] flex items-center gap-1.5 text-[12px]">
+              {(
+                [
+                  ['template', '1. 真实 .pptx 模板与槽位绑定'],
+                  ['order', '2. 分类顺序与分模板绑定'],
+                  ['basic', '3. 字号/列名与基础设置'],
+                ] as const
+              ).map(([tid, tlbl]) => (
+                <button
+                  key={tid}
+                  type="button"
+                  onClick={() => setModalTab(tid)}
+                  className={`px-3 py-1.5 rounded-t-[7px] border-b-2 font-medium crisp-transition ${
+                    modalTab === tid
+                      ? 'border-[#3B6E52] text-[#3B6E52] bg-[#D5E2D5]/50'
+                      : 'border-transparent text-[#46544A] hover:text-[#1B241E]'
+                  }`}
+                >
+                  {tlbl}
+                </button>
+              ))}
+            </div>
 
-              {/* Colors & Font */}
-              <div className="grid grid-cols-4 gap-2">
-                <label className="block">
-                  <span className="text-[#46544A] text-[11px]">主题蓝</span>
-                  <input
-                    type="color"
-                    value={profileDraft.accent_color}
-                    onChange={(e) => setProfileDraft({ ...profileDraft, accent_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[#46544A] text-[11px]">强调红</span>
-                  <input
-                    type="color"
-                    value={profileDraft.highlight_color}
-                    onChange={(e) => setProfileDraft({ ...profileDraft, highlight_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[#46544A] text-[11px]">页码浅蓝</span>
-                  <input
-                    type="color"
-                    value={profileDraft.page_num_color}
-                    onChange={(e) => setProfileDraft({ ...profileDraft, page_num_color: e.target.value })}
-                    className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[#46544A] text-[11px]">最小字号 (pt)</span>
-                  <input
-                    type="number"
-                    min={16}
-                    max={28}
-                    value={profileDraft.min_font_pt}
-                    onChange={(e) => setProfileDraft({ ...profileDraft, min_font_pt: Number(e.target.value) || 20 })}
-                    className="mt-1 w-full h-8 px-2 rounded bg-[#F1F4F1] border border-[#D4DDD4] tabular-nums"
-                  />
-                </label>
-              </div>
-
-              {/* Dynamic Field Mapping */}
-              {fields.length > 0 && (
-                <div className="pt-2 border-t border-[#D4DDD4]">
-                  <div className="text-[12px] font-medium text-[#1B241E] mb-2">多维表格列名映射（已自动识别，可微调）</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        ['title', '标题列'],
-                        ['summary', '正文/摘要列'],
-                        ['company', '机构/公司列'],
-                        ['date', '日期列'],
-                        ['category', '分类列'],
-                        ['author', '录入人列'],
-                        ['images', '图片附件列'],
-                        ['url', '来源链接列'],
-                      ] as [keyof SlideFieldMapping, string][]
-                    ).map(([role, label]) => (
-                      <label key={role} className="block">
-                        <span className="text-[11px] text-[#6C7B70]">{label}</span>
-                        <select
-                          value={profileDraft.field_mapping[role] || ''}
-                          onChange={(e) =>
-                            setProfileDraft({
-                              ...profileDraft,
-                              field_mapping: { ...profileDraft.field_mapping, [role]: e.target.value },
-                            })
-                          }
-                          className="mt-0.5 w-full px-2 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4]"
+            <div className="p-4 space-y-4 max-h-[70vh] overflow-y-auto text-[12px]">
+              {modalTab === 'template' && (
+                <>
+                  {/* Upload / Status Card */}
+                  <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4] flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-[#1B241E]">
+                        {hasRealTpl
+                          ? `当前模板：${templateInfo?.template_name}（共 ${templateInfo?.slide_count} 页 · ${templateInfo?.width_in}×${templateInfo?.height_in} in）`
+                          : '尚未上传原云文档导出的 .pptx 模板'}
+                      </div>
+                      <div className="text-[11px] text-[#6C7B70]">
+                        严格深度克隆模板页 XML，100% 保持原字体族、颜色、阴影与圆角，绝不自创模板。
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={uploadingTemplate}
+                        onClick={() => templateInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-[7px] bg-[#3B6E52] text-white font-medium hover:bg-[#2D5840] flex items-center gap-1.5"
+                      >
+                        {uploadingTemplate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+                        <span>{hasRealTpl ? '更换 .pptx 模板' : '上传 .pptx 模板'}</span>
+                      </button>
+                      {hasRealTpl && (
+                        <button
+                          type="button"
+                          onClick={handleDeleteTemplate}
+                          className="px-2.5 py-1.5 rounded-[7px] bg-[#FAFBF9] border border-[#BCC9BC] text-[#B24A5C] hover:bg-[#F5E6E9]"
                         >
-                          <option value="">（未绑定）</option>
-                          {fields.map((f) => (
-                            <option key={f.field_name} value={f.field_name}>
-                              {f.field_name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ))}
+                          移除
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {hasRealTpl && templateInfo?.slides?.length ? (
+                    <>
+                      {/* Default Template Slide + Export Mode */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <label className="block">
+                          <span className="text-[#46544A] font-medium">默认新闻模板页（克隆此页填文案）</span>
+                          <select
+                            value={profileDraft.template_slide_index || 1}
+                            onChange={(e) => {
+                              const idx = Number(e.target.value)
+                              setProfileDraft({ ...profileDraft, template_slide_index: idx })
+                              setInspectSlideIdx(idx)
+                            }}
+                            className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
+                          >
+                            {templateInfo.slides.map((s) => (
+                              <option key={s.index} value={s.index}>
+                                第 {s.index} 页{s.hidden ? ' [隐藏页]' : ''} — {s.summary}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="block">
+                          <span className="text-[#46544A] font-medium">导出结构模式</span>
+                          <select
+                            value={profileDraft.export_mode || 'generated_only'}
+                            onChange={(e) =>
+                              setProfileDraft({
+                                ...profileDraft,
+                                export_mode: e.target.value as 'generated_only' | 'keep_inherent',
+                              })
+                            }
+                            className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
+                          >
+                            <option value="generated_only">仅导出新填好的新闻页（方便全选复制到共享文档）</option>
+                            <option value="keep_inherent">保留下方勾选的固有/隐藏页 + 插入新填好的新闻页</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      {/* Keep Inherent Slides (including hidden slides) */}
+                      {profileDraft.export_mode === 'keep_inherent' && (
+                        <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4] space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-[#1B241E]">
+                              勾选需要原样保留的固有页面（隐藏页会自动保持隐藏属性 `show=&quot;0&quot;`）：
+                            </span>
+                            <label className="flex items-center gap-1.5 text-[11px] text-[#46544A]">
+                              <span>新新闻页插在第</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={templateInfo.slide_count}
+                                value={profileDraft.insert_after_slide ?? 0}
+                                onChange={(e) =>
+                                  setProfileDraft({
+                                    ...profileDraft,
+                                    insert_after_slide: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-14 px-1.5 py-0.5 rounded bg-[#FAFBF9] border border-[#D4DDD4] text-center tabular-nums"
+                              />
+                              <span>页之后</span>
+                            </label>
+                          </div>
+                          <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                            {templateInfo.slides.map((s) => {
+                              const kept = (profileDraft.keep_slides || []).includes(s.index)
+                              return (
+                                <button
+                                  key={s.index}
+                                  type="button"
+                                  onClick={() => toggleKeepSlide(s.index)}
+                                  className={`px-2 py-1 rounded-[6px] border text-left flex items-center gap-1.5 text-[11px] ${
+                                    kept
+                                      ? 'bg-[#D5E2D5] border-[#3B6E52] text-[#1B241E] font-medium'
+                                      : 'bg-[#FAFBF9] border-[#D4DDD4] text-[#46544A]'
+                                  }`}
+                                >
+                                  {kept ? (
+                                    <CheckSquare className="w-3.5 h-3.5 text-[#3B6E52] shrink-0" />
+                                  ) : (
+                                    <Square className="w-3.5 h-3.5 text-[#7E8F82] shrink-0" />
+                                  )}
+                                  <span className="tabular-nums shrink-0">P{s.index}</span>
+                                  {s.hidden && (
+                                    <span className="px-1 rounded bg-[#F4EBDF] text-[#A36733] text-[10px] inline-flex items-center gap-0.5 shrink-0">
+                                      <EyeOff className="w-2.5 h-2.5" />
+                                      隐藏
+                                    </span>
+                                  )}
+                                  <span className="truncate">{s.summary}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Slot Mapping Inspector for any chosen template slide */}
+                      <div className="pt-2 border-t border-[#D4DDD4] space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#1B241E]">模板页原有文本框 / 图片框映射（自动匹配，可核对微调）</span>
+                          <select
+                            value={inspectSlideIdx}
+                            onChange={(e) => setInspectSlideIdx(Number(e.target.value))}
+                            className="px-2 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[11px]"
+                          >
+                            {templateInfo.slides.map((s) => (
+                              <option key={s.index} value={s.index}>
+                                查看第 {s.index} 页槽位（{s.text_count}文/{s.image_count}图）
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {currentInspectSlide && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {SLOT_ROLES.map((role) => {
+                              const slotMap = getDraftSlotMap(currentInspectSlide.index)
+                              const candidates = currentInspectSlide.shapes.filter((sh) =>
+                                role.kind === 'image' ? sh.kind === 'image' : sh.kind === 'text',
+                              )
+                              return (
+                                <label key={role.key} className="block">
+                                  <span className="text-[11px] text-[#46544A]">{role.label}</span>
+                                  <select
+                                    value={slotMap[role.key] || ''}
+                                    onChange={(e) => setDraftSlot(currentInspectSlide.index, role.key, e.target.value)}
+                                    className="mt-0.5 w-full px-2 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] text-[11px]"
+                                  >
+                                    <option value="">（不替换，保持原样）</option>
+                                    {candidates.map((sh) => (
+                                      <option key={sh.key} value={sh.key}>
+                                        [{sh.key}] {sh.text ? `「${sh.text.slice(0, 16)}」` : sh.name} ({sh.left_pct}%,{sh.top_pct}%)
+                                        {sh.font_name ? ` · ${sh.font_name}` : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : null}
+                </>
+              )}
+
+              {modalTab === 'order' && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-[9px] bg-[#F1F4F1] border border-[#D4DDD4] text-[11px] text-[#46544A] leading-relaxed">
+                    这里读取你飞书多维表格的真实分类选项（仅保存在本机）。把常规新闻分类排在上方、压轴/特殊分类排到最下方，每次批量生成 PPT 都会<strong>自动按此顺序排好页序</strong>，同时支持给每个分类单独指定套用原 `.pptx` 里的不同模板页、分隔页与板块名。
+                  </div>
+
+                  {!(profileDraft.category_order || []).length ? (
+                    <div className="p-6 text-center text-[#6C7B70] border border-dashed border-[#BCC9BC] rounded-[9px]">
+                      暂未检测到多维表格分类选项，请先在主界面点击「刷新」同步表格记录。
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {(profileDraft.category_order || []).map((cat, idx) => {
+                        const rule = profileDraft.category_rules?.[cat] || {}
+                        return (
+                          <div
+                            key={cat}
+                            className="p-2.5 rounded-[8px] bg-[#F1F4F1] border border-[#D4DDD4] flex flex-wrap items-center gap-2"
+                          >
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="w-5 text-center font-bold tabular-nums text-[#3B6E52]">{idx + 1}</span>
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveCategoryOrder(idx, -1)}
+                                className="p-1 rounded bg-[#FAFBF9] border border-[#D4DDD4] disabled:opacity-35 hover:border-[#3B6E52]"
+                                title="上移（排更前面）"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === (profileDraft.category_order || []).length - 1}
+                                onClick={() => moveCategoryOrder(idx, 1)}
+                                className="p-1 rounded bg-[#FAFBF9] border border-[#D4DDD4] disabled:opacity-35 hover:border-[#3B6E52]"
+                                title="下移（排更后面）"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            <span className="font-semibold text-[#1B241E] min-w-[90px]">{cat}</span>
+
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              value={rule.section_label || ''}
+                              onChange={(e) => updateCategoryRule(cat, { section_label: e.target.value })}
+                              placeholder="板块标题（留空沿用默认）"
+                              className="flex-1 min-w-[130px] px-2 py-1 rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[11px]"
+                            />
+
+                            {hasRealTpl && templateInfo?.slides?.length ? (
+                              <>
+                                <select
+                                  value={rule.template_slide || 0}
+                                  onChange={(e) => updateCategoryRule(cat, { template_slide: Number(e.target.value) })}
+                                  className="px-2 py-1 rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[11px] max-w-[140px]"
+                                  title="该分类专用模板页"
+                                >
+                                  <option value={0}>模板：默认页</option>
+                                  {templateInfo.slides.map((s) => (
+                                    <option key={s.index} value={s.index}>
+                                      模板 P{s.index}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={rule.divider_slide || 0}
+                                  onChange={(e) => updateCategoryRule(cat, { divider_slide: Number(e.target.value) })}
+                                  className="px-2 py-1 rounded-[6px] bg-[#FAFBF9] border border-[#D4DDD4] text-[11px] max-w-[140px]"
+                                  title="进入该分类前自动克隆插入的分隔页"
+                                >
+                                  <option value={0}>无分隔页</option>
+                                  {templateInfo.slides.map((s) => (
+                                    <option key={s.index} value={s.index}>
+                                      分隔 P{s.index}
+                                    </option>
+                                  ))}
+                                </select>
+                              </>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
+
+              {modalTab === 'basic' && (
+                <>
+                  {/* Creator Identity (for preview / fallback) */}
+                  <div className="grid grid-cols-3 gap-3 items-center">
+                    <label className="col-span-2 block">
+                      <span className="text-[#46544A]">制作人昵称（仅预览与未传模板时使用）</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        value={profileDraft.creator_name}
+                        onChange={(e) => setProfileDraft({ ...profileDraft, creator_name: e.target.value })}
+                        placeholder="填写你的署名（可留空）"
+                        className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
+                      />
+                    </label>
+                    <div>
+                      <span className="text-[#46544A] block mb-1">圆形头像</span>
+                      <div className="flex items-center gap-2">
+                        {profileDraft.creator_avatar ? (
+                          <img
+                            src={`/api/slides/avatar/${profileDraft.creator_avatar}`}
+                            alt=""
+                            className="w-9 h-9 rounded-full object-cover border border-[#D4DDD4]"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#E1E9E1] border border-[#D4DDD4]" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => avatarInputRef.current?.click()}
+                          className="px-2.5 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4] hover:bg-[#E1E9E1]"
+                        >
+                          上传
+                        </button>
+                        <input
+                          ref={avatarInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleAvatarUpload}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section Presets */}
+                  <label className="block">
+                    <span className="text-[#46544A]">常用板块标题预设（逗号分隔）</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={presetsInput}
+                      onChange={(e) => setPresetsInput(e.target.value)}
+                      placeholder="新闻速览，重点专题，特别关注"
+                      className="mt-1 w-full px-2.5 py-1.5 rounded-[7px] bg-[#F1F4F1] border border-[#D4DDD4]"
+                    />
+                  </label>
+
+                  {/* Font size floor & highlight red */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label className="block">
+                      <span className="text-[#46544A] text-[11px]">正文最小字号 (pt)</span>
+                      <input
+                        type="number"
+                        min={14}
+                        max={28}
+                        value={profileDraft.min_font_pt}
+                        onChange={(e) => setProfileDraft({ ...profileDraft, min_font_pt: Number(e.target.value) || 20 })}
+                        className="mt-1 w-full h-8 px-2 rounded bg-[#F1F4F1] border border-[#D4DDD4] tabular-nums"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[#46544A] text-[11px]">正文标红颜色</span>
+                      <input
+                        type="color"
+                        value={profileDraft.highlight_color}
+                        onChange={(e) => setProfileDraft({ ...profileDraft, highlight_color: e.target.value })}
+                        className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[#46544A] text-[11px]">预览主题蓝</span>
+                      <input
+                        type="color"
+                        value={profileDraft.accent_color}
+                        onChange={(e) => setProfileDraft({ ...profileDraft, accent_color: e.target.value })}
+                        className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[#46544A] text-[11px]">预览页码浅蓝</span>
+                      <input
+                        type="color"
+                        value={profileDraft.page_num_color}
+                        onChange={(e) => setProfileDraft({ ...profileDraft, page_num_color: e.target.value })}
+                        className="mt-1 w-full h-8 rounded border border-[#D4DDD4] cursor-pointer"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Dynamic Field Mapping */}
+                  {fields.length > 0 && (
+                    <div className="pt-2 border-t border-[#D4DDD4]">
+                      <div className="text-[12px] font-medium text-[#1B241E] mb-2">多维表格列名映射（已自动识别，可微调）</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ['title', '标题列'],
+                            ['summary', '正文/摘要列'],
+                            ['company', '机构/公司列'],
+                            ['date', '日期列'],
+                            ['category', '分类列'],
+                            ['author', '录入人列'],
+                            ['images', '图片附件列'],
+                            ['url', '来源链接列'],
+                          ] as [keyof SlideFieldMapping, string][]
+                        ).map(([role, label]) => (
+                          <label key={role} className="block">
+                            <span className="text-[11px] text-[#6C7B70]">{label}</span>
+                            <select
+                              value={profileDraft.field_mapping[role] || ''}
+                              onChange={(e) =>
+                                setProfileDraft({
+                                  ...profileDraft,
+                                  field_mapping: { ...profileDraft.field_mapping, [role]: e.target.value },
+                                })
+                              }
+                              className="mt-0.5 w-full px-2 py-1 rounded-[6px] bg-[#F1F4F1] border border-[#D4DDD4]"
+                            >
+                              <option value="">（未绑定）</option>
+                              {fields.map((f) => (
+                                <option key={f.field_name} value={f.field_name}>
+                                  {f.field_name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
+
             <div className="px-4 py-3 border-t border-[#D4DDD4] flex justify-end gap-2 bg-[#F1F4F1]">
               <button
                 type="button"

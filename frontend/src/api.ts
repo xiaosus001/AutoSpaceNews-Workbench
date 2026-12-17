@@ -16,6 +16,7 @@ import type {
   SlideDraft,
   SlideFieldMapping,
   SlidesProfile,
+  SlidesTemplateInfo,
   SourceItem,
   Story,
   UpdateStatus,
@@ -236,6 +237,17 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(profile),
     }),
+  getSlidesTemplate: () => req<SlidesTemplateInfo>('/api/slides/template'),
+  uploadSlidesTemplate: async (file: File): Promise<SlidesTemplateInfo> => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const r = await fetch('/api/slides/template', { method: 'POST', body: fd })
+    const data = await r.json()
+    if (!r.ok || data?.ok === false) throw new Error(data?.message || data?.detail || '模板上传失败')
+    return data
+  },
+  deleteSlidesTemplate: () =>
+    req<{ ok: boolean; profile: SlidesProfile }>('/api/slides/template', { method: 'DELETE' }),
   uploadSlidesAvatar: async (file: File): Promise<{ ok: boolean; filename: string; url: string; profile: SlidesProfile }> => {
     const fd = new FormData()
     fd.append('file', file)
@@ -276,6 +288,7 @@ export const api = {
   exportSlidesPptx: (payload: { slides: SlideDraft[]; title: string }) =>
     req<{
       ok: boolean
+      used_real_template?: boolean
       file_id: string
       filename: string
       slide_count: number
