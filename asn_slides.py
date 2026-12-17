@@ -1385,6 +1385,48 @@ def _get_layout_proto_styles(layout_ph) -> Tuple[Any, List[Any]]:
     return tpl_pPr, proto_rPrs
 
 
+def _estimate_wrapped_lines(text: str, width_emu: int, font_pt: float, horiz_inset_pt: float = 14.4) -> int:
+    """估算纯文本在固定宽度与字号下实际折成的行数，用于多行标题时自动下移正文框避免重叠。"""
+    if not text or not text.strip():
+        return 0
+    w_pt = max(24.0, width_emu / 12700.0 - horiz_inset_pt)
+    cpl = max(3.0, w_pt / max(font_pt * 1.04, 6.0))
+    total = 0
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        eff_len = sum(1.0 if ord(c) > 127 else 0.58 for c in s)
+        total += max(1, math.ceil(eff_len / cpl))
+    return total
+
+
+def _first_run_pt(shape, fallback_pt: float) -> float:
+    if shape is None or not getattr(shape, "has_text_frame", False):
+        return fallback_pt
+    try:
+        for p in shape.text_frame.paragraphs:
+            for r in p.runs:
+                if r.font.size is not None:
+                    return float(r.font.size.pt)
+    except Exception:
+        pass
+    return fallback_pt
+
+
+def _get_shape_box(shape, meta_box: Optional[List[int]] = None) -> List[int]:
+    if meta_box and len(meta_box) == 4 and meta_box[2] > 0:
+        return [int(meta_box[0]), int(meta_box[1]), int(meta_box[2]), int(meta_box[3])]
+    return [int(shape.left or 0), int(shape.top or 0), int(shape.width or 0), int(shape.height or 0)]
+
+
+def _set_shape_box(shape, box: List[int]) -> None:
+    shape.left = Emu(int(box[0]))
+    shape.top = Emu(int(box[1]))
+    shape.width = Emu(int(box[2]))
+    shape.height = Emu(int(box[3]))
+
+
 def _estimate_fit_pt(text: str, box_w_emu: int, box_h_emu: int, orig_pt: float, min_pt: float) -> float:
     if not text or box_w_emu <= 0 or box_h_emu <= 0:
         return orig_pt
@@ -1792,12 +1834,59 @@ async def _build_pptx_from_real_template(
             ex_ab = (shape_meta_by_key.get(smap.get("extra_image", "")) or {}).get("abs_box")
             extra_placed_in_slot = _replace_image_in_place(new_slide, ex_sh, extra_paths[0], abs_box=ex_ab)
 
-        # Body slot
+        # Auto push-down commentary on left card when card_title wraps to 2+ lines (keeps exact template font/size)
+        ct_sh, _ = _get_target_and_layout_ph("card_title")
+        cm_sh, _ = _get_target_and_layout_ph("commentary")
+        co_sh, _ = _get_target_and_layout_ph("company")
+        ct_text = (s.get("card_title") or s.get("headline") or "").strip()
+        cm_text = (s.get("commentary") or "").strip()
+        if ct_sh is not None and cm_sh is not None and ct_text and cm_text:
+            ct_box = _get_shape_box(ct_sh, (shape_meta_by_key.get(smap.get("card_title", "")) or {}).get("abs_box"))
+            cm_box = _get_shape_box(cm_sh, (shape_meta_by_key.get(smap.get("commentary", "")) or {}).get("abs_box"))
+            ct_pt = _first_run_pt(ct_sh, 23.0)
+            ct_lines = _estimate_wrapped_lines(ct_text, ct_box[2], ct_pt)
+            if ct_lines > 1:
+                needed_ct_h = int((ct_lines * ct_pt * 1.26 + 6.0) * 12700)
+                if needed_ct_h > ct_box[3]:
+                    new_ct_box = [ct_box[0], ct_box[1], ct_box[2], needed_ct_h]
+                    min_cm_top = ct_box[1] + needed_ct_h + int(4.0 * 12700)
+                    max_cm_top = cm_box[1] + max(0, cm_box[3] - int(Inches(0.35)))
+                    if co_sh is not None:
+                        co_box = _get_shape_box(co_sh, (shape_meta_by_key.get(smap.get("company", "")) or {}).get("abs_box"))
+                        max_cm_top = min(max_cm_top, co_box[1] - int(Inches(0.38)))
+                    new_cm_top = min(max_cm_top, max(cm_box[1], min_cm_top))
+                    delta_cm = new_cm_top - cm_box[1]
+                    if delta_cm > 0:
+                        _set_shape_box(ct_sh, new_ct_box)
+                        _set_shape_box(cm_sh, [cm_box[0], new_cm_top, cm_box[2], max(int(Inches(0.35)), cm_box[3] - delta_cm)])
+
+        # Body slot (auto push-down if headline wraps to 2+ lines so 36pt headline never overlaps body)
         body_sh, body_lph = _get_target_and_layout_ph("body")
         body_ab = list((shape_meta_by_key.get(smap.get("body", "")) or {}).get("abs_box") or [0, 0, 0, 0])
         if body_sh is not None:
             if body_ab[2] == 0:
                 body_ab = [int(body_sh.left or 0), int(body_sh.top or 0), int(body_sh.width or 0), int(body_sh.height or 0)]
+            hl_sh, _ = _get_target_and_layout_ph("headline")
+            hl_text = (s.get("headline") or s.get("card_title") or "").strip()
+            if hl_sh is not None and hl_text:
+                hl_box = _get_shape_box(hl_sh, (shape_meta_by_key.get(smap.get("headline", "")) or {}).get("abs_box"))
+                hl_pt = _first_run_pt(hl_sh, 36.0)
+                hl_lines = _estimate_wrapped_lines(hl_text, hl_box[2], hl_pt)
+                if hl_lines > 1:
+                    needed_hl_h = int((hl_lines * hl_pt * 1.28 + 10.0) * 12700)
+                    if needed_hl_h > hl_box[3]:
+                        _set_shape_box(hl_sh, [hl_box[0], hl_box[1], hl_box[2], needed_hl_h])
+                        min_bd_top = hl_box[1] + needed_hl_h + int(6.0 * 12700)
+                        max_bd_top = int(prs.slide_height) - int(Inches(1.8))
+                        new_bd_top = min(max_bd_top, max(body_ab[1], min_bd_top))
+                        delta_bd = new_bd_top - body_ab[1]
+                        if delta_bd > 0:
+                            body_ab[1] = new_bd_top
+                            if extra_paths and not extra_placed_in_slot:
+                                body_ab[3] = max(int(Inches(1.5)), body_ab[3] - delta_bd)
+                            else:
+                                body_ab[3] = max(body_ab[3], int(prs.slide_height) - new_bd_top - int(Inches(0.35)))
+                            _set_shape_box(body_sh, body_ab)
             _replace_text_preserve_format(
                 body_sh,
                 (s.get("body_markup") or "").strip(),
