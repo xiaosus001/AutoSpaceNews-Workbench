@@ -1528,7 +1528,10 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                 )}
               </div>
             ) : (
-              <div className="w-full max-w-[680px] aspect-[16/9] bg-white rounded-[8px] border border-[#BCC9BC] shadow-sm p-[3.2%] flex flex-col overflow-hidden select-none">
+              <div
+                className="w-full max-w-[680px] aspect-[16/9] bg-white rounded-[8px] border border-[#BCC9BC] shadow-sm p-[3.2%] flex flex-col overflow-hidden select-none"
+                style={{ fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}
+              >
                 {/* Slide Top Header */}
                 <div className="flex items-center justify-between pb-[1.4%] border-b-[1.5px] border-[#1A1D26] shrink-0">
                   <div
@@ -1607,14 +1610,22 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                   <div className="col-span-8 flex flex-col min-h-0 overflow-hidden">
                     <div
                       className="font-bold leading-tight mb-2 shrink-0 line-clamp-2"
-                      style={{ color: profile.ink_color, fontSize: 'clamp(12px, 1.55vw, 19px)' }}
+                      style={{
+                        color: hasRealTpl ? '#1F2329' : profile.ink_color,
+                        fontWeight: 500,
+                        fontSize: 'clamp(12px, 1.55vw, 19px)',
+                      }}
                     >
                       {activeSlide.headline}
                     </div>
 
                     <div
                       className="flex-1 min-h-0 overflow-hidden space-y-1.5"
-                      style={{ color: profile.ink_color, fontSize: 'clamp(9.5px, 1.05vw, 13px)', lineHeight: 1.4 }}
+                      style={{
+                        color: hasRealTpl ? '#64666B' : profile.ink_color,
+                        fontSize: 'clamp(9.5px, 1.05vw, 13px)',
+                        lineHeight: 1.4,
+                      }}
                     >
                       {(activeSlide.body_markup || '')
                         .split(/\r?\n/)
@@ -1626,7 +1637,11 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                                 key={ri}
                                 style={{
                                   fontWeight: r.bold || r.red ? 700 : 400,
-                                  color: r.red ? profile.highlight_color : profile.ink_color,
+                                  color: r.red
+                                    ? profile.highlight_color
+                                    : hasRealTpl
+                                      ? '#64666B'
+                                      : profile.ink_color,
                                 }}
                               >
                                 {r.text}
