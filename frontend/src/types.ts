@@ -355,6 +355,7 @@ export interface SlidesProfile {
   auto_match_avatar?: boolean
   auto_fit_overflow?: boolean
   shorten_when_extra_images?: boolean
+  include_commentary?: boolean
   slot_mappings?: Record<string, Record<string, string>>
   category_order?: string[]
   category_rules?: Record<string, SlideCategoryRule>

@@ -284,6 +284,7 @@ export const api = {
       start_page: number
       section_label?: string
       shorten_when_extra_images?: boolean
+      include_commentary?: boolean
     },
     signal?: AbortSignal,
   ) =>

@@ -835,6 +835,7 @@ async def api_slides_generate(request: Request, data: dict):
         start_page = int(data.get("start_page") or 1)
         section_label = (data.get("section_label") or "").strip()
         shorten_extra = data.get("shorten_when_extra_images")
+        include_commentary = data.get("include_commentary")
         res = await asn_slides.generate_slides_from_records(
             records=records,
             mapping=mapping,
@@ -842,6 +843,7 @@ async def api_slides_generate(request: Request, data: dict):
             start_page=start_page,
             section_label=section_label,
             shorten_when_extra_images=shorten_extra,
+            include_commentary=include_commentary,
             cancel_check=request.is_disconnected,
         )
         return JSONResponse(content=res)

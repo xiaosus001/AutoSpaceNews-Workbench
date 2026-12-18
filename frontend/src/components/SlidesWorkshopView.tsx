@@ -189,6 +189,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const [startPage, setStartPage] = useState<number>(1)
   const [genMode, setGenMode] = useState<'condense' | 'preserve'>('condense')
   const [shortenWithExtraImages, setShortenWithExtraImages] = useState(true)
+  const [includeCommentary, setIncludeCommentary] = useState(true)
   const [autoFitOverflow, setAutoFitOverflow] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [regeneratingId, setRegeneratingId] = useState('')
@@ -456,6 +457,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
           start_page: basePage,
           section_label: '',
           shorten_when_extra_images: shortenWithExtraImages,
+          include_commentary: includeCommentary,
         },
         controller.signal,
       )
@@ -529,6 +531,7 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         mode,
         start_page: activeSlide.page_num,
         section_label: activeSlide.section_label,
+        include_commentary: includeCommentary,
       })
       const one = res.slides?.[0]
       if (one) {
@@ -1184,6 +1187,15 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                       <span>有副图时精简更短</span>
                     </label>
                   )}
+                  <label className="flex items-center gap-1 cursor-pointer select-none" title="关闭后 AI 不生成左侧卡片的一句话点评，并强制留空">
+                    <input
+                      type="checkbox"
+                      checked={includeCommentary}
+                      onChange={(e) => setIncludeCommentary(e.target.checked)}
+                      className="accent-[#3B6E52]"
+                    />
+                    <span>生成点评</span>
+                  </label>
                   <label className="flex items-center gap-1 cursor-pointer select-none" title="仅在真的会溢出或撞到副图时微缩字号（最低 18pt，字体族不变）">
                     <input
                       type="checkbox"

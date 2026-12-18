@@ -53,6 +53,7 @@ DEFAULT_PROFILE: Dict[str, Any] = {
     "min_font_pt": 18,
     "auto_fit_overflow": True,
     "shorten_when_extra_images": True,
+    "include_commentary": True,
     "field_mapping": {
         "title": "",
         "summary": "",
@@ -129,6 +130,7 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
         "min_font_pt",
         "auto_fit_overflow",
         "shorten_when_extra_images",
+        "include_commentary",
         "template_name",
         "template_slide_index",
         "export_mode",
@@ -1009,6 +1011,7 @@ async def generate_slides_from_records(
     start_page: int = 1,
     section_label: str = "",
     shorten_when_extra_images: Optional[bool] = None,
+    include_commentary: Optional[bool] = None,
     cancel_check: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
@@ -1051,6 +1054,11 @@ async def generate_slides_from_records(
         if shorten_when_extra_images is None
         else bool(shorten_when_extra_images)
     )
+    want_commentary = (
+        bool(profile.get("include_commentary", True))
+        if include_commentary is None
+        else bool(include_commentary)
+    )
 
     async def _is_cancelled() -> bool:
         if cancel_check is None:
@@ -1088,12 +1096,17 @@ async def generate_slides_from_records(
                     "必须使用 **加粗** 突出关键动作与结论，使用 ==标红== 突出最核心数字、型号或里程碑（每页 2~4 处标红，克制有重点）。"
                 )
 
+            commentary_rule = (
+                "3. commentary：左侧卡片一句点评（评价），12~24 字，犀利、自然、有网感或行业洞察，不要空洞套话。\n"
+                if want_commentary
+                else '3. commentary：留空字符串 ""（不要生成任何点评或评价文字）。\n'
+            )
             sys_prompt = (
                 "你是资深航天与科技演示文稿编辑。请把输入的新闻条目加工成严格 JSON 格式的幻灯片内容。\n"
                 "要求：\n"
                 "1. card_title：左侧卡片短标题，8~14 字，精炼吸睛，便于在原模板 23pt 字号下不换行或至多两行展示。\n"
                 "2. headline：右侧大标题，10~18 字，完整概括核心事件，便于在原模板 36pt 字号下不溢出。\n"
-                "3. commentary：左侧卡片一句点评（评价），12~24 字，犀利、自然、有网感或行业洞察，不要空洞套话。\n"
+                f"{commentary_rule}"
                 f"4. {body_rule}\n"
                 "5. company：机构/公司简称（若输入已有则沿用，否则从正文提炼，如 CASC、SpaceX、NASA、蓝箭航天等）。\n"
                 '只输出合法 JSON（字符串内的换行必须转义为 \\n，双引号必须转义为 \\"）：'
@@ -1179,7 +1192,7 @@ async def generate_slides_from_records(
             "template_slide_index": it["_tpl_idx"],
             "card_title": (ai_s.get("card_title") or title_fallback[:22]).strip(),
             "headline": (ai_s.get("headline") or title_fallback).strip(),
-            "commentary": (ai_s.get("commentary") or "").strip(),
+            "commentary": (ai_s.get("commentary") or "").strip() if want_commentary else "",
             "body_markup": (ai_s.get("body_markup") or it["summary"] or title_fallback).strip(),
             "company": (ai_s.get("company") or it["company"] or "").strip(),
             "date": it["date"] or datetime.now().strftime("%Y-%m-%d"),
