@@ -188,8 +188,12 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
   const [activeSlideId, setActiveSlideId] = useState<string>('')
   const [startPage, setStartPage] = useState<number>(1)
   const [genMode, setGenMode] = useState<'condense' | 'preserve'>('condense')
+  const [shortenWithExtraImages, setShortenWithExtraImages] = useState(true)
+  const [autoFitOverflow, setAutoFitOverflow] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [regeneratingId, setRegeneratingId] = useState('')
+  const [layoutWarnings, setLayoutWarnings] = useState<Record<string, string[]>>({})
+  const genAbortRef = useRef<AbortController | null>(null)
 
   // Export & Feishu import
   const [deckTitle, setDeckTitle] = useState(() => `NewsSlides_${new Date().toISOString().slice(0, 10)}`)
@@ -381,6 +385,13 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     }
   }
 
+  const handleStopGenerate = () => {
+    if (genAbortRef.current) {
+      genAbortRef.current.abort()
+      genAbortRef.current = null
+    }
+  }
+
   const handleGenerateSelected = async (useAi: boolean) => {
     const chosen = filteredRecords.filter((r) => selectedIds.has(r.record_id))
     if (!chosen.length) {
@@ -433,15 +444,21 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
       return
     }
 
+    const controller = new AbortController()
+    genAbortRef.current = controller
     setGenerating(true)
     try {
-      const res = await api.generateSlidesDrafts({
-        records: chosen,
-        field_mapping: mapping,
-        mode: genMode,
-        start_page: basePage,
-        section_label: '',
-      })
+      const res = await api.generateSlidesDrafts(
+        {
+          records: chosen,
+          field_mapping: mapping,
+          mode: genMode,
+          start_page: basePage,
+          section_label: '',
+          shorten_when_extra_images: shortenWithExtraImages,
+        },
+        controller.signal,
+      )
       const created = res.slides || []
       const merged = sortQueueByCategoryOrder([...slides, ...created], catOrder, startPage)
       setSlides(merged)
@@ -455,8 +472,13 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
         'success',
       )
     } catch (e: any) {
-      onToast(e.message || '生成幻灯片失败', 'error')
+      if (e?.name === 'AbortError' || controller.signal.aborted) {
+        onToast('已停止生成，后续批次不会继续消耗 Token', 'info')
+      } else {
+        onToast(e.message || '生成幻灯片失败', 'error')
+      }
     } finally {
+      if (genAbortRef.current === controller) genAbortRef.current = null
       setGenerating(false)
     }
   }
@@ -470,6 +492,12 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     if (!activeSlide) return
     setSlides((prev) => prev.map((s) => (s.id === activeSlide.id ? { ...s, ...patch } : s)))
     setLastExport(null)
+    setLayoutWarnings((prev) => {
+      if (!prev[activeSlide.id]) return prev
+      const next = { ...prev }
+      delete next[activeSlide.id]
+      return next
+    })
   }
 
   const handleRegenerateSingle = async (mode: 'condense' | 'preserve') => {
@@ -684,19 +712,33 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
     }
     setExporting(true)
     try {
-      const res = await api.exportSlidesPptx({ slides, title: deckTitle || 'NewsSlides' })
+      const res = await api.exportSlidesPptx({
+        slides,
+        title: deckTitle || 'NewsSlides',
+        auto_fit_overflow: autoFitOverflow,
+      })
       setLastExport({ file_id: res.file_id, download_url: res.download_url, filename: res.filename })
+      const wMap: Record<string, string[]> = {}
+      for (const w of res.warnings || []) {
+        const key = w.slide_id || String(w.page_num)
+        if (!wMap[key]) wMap[key] = []
+        wMap[key].push(w.reason)
+      }
+      setLayoutWarnings(wMap)
       const a = document.createElement('a')
       a.href = res.download_url
       a.download = res.filename
       document.body.appendChild(a)
       a.click()
       a.remove()
+      const warnPages = Object.keys(wMap).length
       onToast(
-        res.used_real_template
-          ? `已按真实模板深度克隆导出 ${res.filename}（共 ${res.slide_count} 页，原字体/格式/隐藏页已保留）`
-          : `已导出 ${res.filename}（共 ${res.slide_count} 页，建议上传真实 .pptx 模板以 100% 沿用原格式）`,
-        'success',
+        warnPages > 0
+          ? `已导出 ${res.filename}（共 ${res.slide_count} 页）；注意有 ${warnPages} 页触发防重叠/溢出提示，已在队列中标橙`
+          : res.used_real_template
+            ? `已按真实模板深度克隆导出 ${res.filename}（共 ${res.slide_count} 页，原字体/格式/隐藏页已保留，零冲突）`
+            : `已导出 ${res.filename}（共 ${res.slide_count} 页，建议上传真实 .pptx 模板以 100% 沿用原格式）`,
+        warnPages > 0 ? 'info' : 'success',
       )
     } catch (e: any) {
       onToast(e.message || '导出 .pptx 失败', 'error')
@@ -1130,16 +1172,50 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
                     <option value="preserve">保留原文 + 仅标重点</option>
                   </select>
                 </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#46544A]">
+                  {genMode === 'condense' && (
+                    <label className="flex items-center gap-1 cursor-pointer select-none" title="带 2~4 张图时 AI 自动精简到 110~150 字，仅主图时 160~220 字">
+                      <input
+                        type="checkbox"
+                        checked={shortenWithExtraImages}
+                        onChange={(e) => setShortenWithExtraImages(e.target.checked)}
+                        className="accent-[#3B6E52]"
+                      />
+                      <span>有副图时精简更短</span>
+                    </label>
+                  )}
+                  <label className="flex items-center gap-1 cursor-pointer select-none" title="仅在真的会溢出或撞到副图时微缩字号（最低 18pt，字体族不变）">
+                    <input
+                      type="checkbox"
+                      checked={autoFitOverflow}
+                      onChange={(e) => setAutoFitOverflow(e.target.checked)}
+                      className="accent-[#3B6E52]"
+                    />
+                    <span>防重叠微缩 (≥{profile.min_font_pt || 18}pt)</span>
+                  </label>
+                </div>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={generating || selectedIds.size === 0}
-                    onClick={() => handleGenerateSelected(true)}
-                    className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center justify-center gap-1.5"
-                  >
-                    {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>AI 填入模板 ({selectedIds.size})</span>
-                  </button>
+                  {generating ? (
+                    <button
+                      type="button"
+                      onClick={handleStopGenerate}
+                      className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#B42318] text-white hover:bg-[#912018] flex items-center justify-center gap-1.5"
+                      title="点击立即停止当前生成，后续批次不再消耗 Token"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>停止生成</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={selectedIds.size === 0}
+                      onClick={() => handleGenerateSelected(true)}
+                      className="col-span-2 py-1.5 rounded-[7px] text-[12px] font-medium bg-[#3B6E52] text-white hover:bg-[#2D5840] disabled:opacity-45 flex items-center justify-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>AI 填入模板 ({selectedIds.size})</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={generating || selectedIds.size === 0}
@@ -1185,17 +1261,31 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             <div className="px-2.5 py-2 border-b border-[#D4DDD4] bg-[#F1F4F1] flex items-center gap-1.5 overflow-x-auto">
               {slides.map((s, idx) => {
                 const isAct = activeSlide?.id === s.id
+                const sWarns = layoutWarnings[s.id] || layoutWarnings[String(s.page_num)]
+                const hasWarn = Boolean(sWarns && sWarns.length > 0)
                 return (
                   <div
                     key={s.id}
                     onClick={() => setActiveSlideId(s.id)}
+                    title={hasWarn ? sWarns.join('；') : undefined}
                     className={`shrink-0 flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] cursor-pointer border crisp-transition ${
                       isAct
                         ? 'bg-[#3B6E52] text-white border-[#3B6E52] font-medium'
-                        : 'bg-[#FAFBF9] text-[#46544A] border-[#D4DDD4] hover:border-[#BCC9BC]'
+                        : hasWarn
+                          ? 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B] hover:border-[#D97706]'
+                          : 'bg-[#FAFBF9] text-[#46544A] border-[#D4DDD4] hover:border-[#BCC9BC]'
                     }`}
                   >
                     <span className="tabular-nums opacity-80">#{s.page_num}</span>
+                    {hasWarn && (
+                      <span
+                        className={`px-1 rounded text-[10px] font-medium ${
+                          isAct ? 'bg-[#F59E0B] text-[#1B241E]' : 'bg-[#FDE68A] text-[#92400E]'
+                        }`}
+                      >
+                        需微调
+                      </span>
+                    )}
                     {s.category && (
                       <span
                         className={`px-1 rounded text-[10px] ${
@@ -1671,6 +1761,22 @@ export const SlidesWorkshopView: React.FC<Props> = ({ feishu, onOpenFeishuModal,
             )}
 
             {/* Helper Tip */}
+            {activeSlide && (layoutWarnings[activeSlide.id] || layoutWarnings[String(activeSlide.page_num)])?.length ? (
+              <div className="mt-2.5 max-w-[680px] w-full text-[11px] text-[#92400E] bg-[#FEF3C7] border border-[#F59E0B] rounded-[8px] px-3 py-2 flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold">此页需微调：</span>
+                  {(layoutWarnings[activeSlide.id] || layoutWarnings[String(activeSlide.page_num)]).join('；')}
+                </div>
+                <button
+                  type="button"
+                  disabled={regeneratingId === activeSlide.id}
+                  onClick={() => handleRegenerateSingle('condense')}
+                  className="shrink-0 px-2 py-1 rounded-[6px] bg-[#D97706] text-white hover:bg-[#B45309] disabled:opacity-50 text-[11px] font-medium"
+                >
+                  {regeneratingId === activeSlide.id ? '精简中...' : '单页 AI 精炼'}
+                </button>
+              </div>
+            ) : null}
             <div className="mt-3 max-w-[680px] w-full text-[11px] text-[#46544A] bg-[#FAFBF9] border border-[#D4DDD4] rounded-[8px] px-3 py-2">
               {hasRealTpl ? (
                 <span>

@@ -50,7 +50,9 @@ DEFAULT_PROFILE: Dict[str, Any] = {
     "highlight_color": "#D93025",
     "ink_color": "#1A1D26",
     "font_family": "Microsoft YaHei",
-    "min_font_pt": 20,
+    "min_font_pt": 18,
+    "auto_fit_overflow": True,
+    "shorten_when_extra_images": True,
     "field_mapping": {
         "title": "",
         "summary": "",
@@ -125,6 +127,8 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
         "ink_color",
         "font_family",
         "min_font_pt",
+        "auto_fit_overflow",
+        "shorten_when_extra_images",
         "template_name",
         "template_slide_index",
         "export_mode",
@@ -141,7 +145,7 @@ def save_profile(patch: Dict[str, Any]) -> Dict[str, Any]:
             prof[key] = patch[key]
     if isinstance(patch.get("field_mapping"), dict):
         prof["field_mapping"].update(patch["field_mapping"])
-    prof["min_font_pt"] = max(14, min(28, int(prof.get("min_font_pt") or 20)))
+    prof["min_font_pt"] = max(14, min(28, int(prof.get("min_font_pt") or 18)))
     if prof.get("export_mode") not in ("generated_only", "keep_inherent"):
         prof["export_mode"] = "keep_inherent"
     if not isinstance(prof.get("section_presets"), list) or not prof["section_presets"]:
@@ -1004,6 +1008,8 @@ async def generate_slides_from_records(
     mode: str = "condense",
     start_page: int = 1,
     section_label: str = "",
+    shorten_when_extra_images: Optional[bool] = None,
+    cancel_check: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     将选中的多维表格记录批量加工为幻灯片草稿：
@@ -1037,29 +1043,44 @@ async def generate_slides_from_records(
 
     api_key = config.get_api_key()
     used_ai = False
+    cancelled = False
     ai_map: Dict[str, Dict[str, str]] = {}
     total_usage = {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+    use_short_with_imgs = (
+        bool(profile.get("shorten_when_extra_images", True))
+        if shorten_when_extra_images is None
+        else bool(shorten_when_extra_images)
+    )
+
+    async def _is_cancelled() -> bool:
+        if cancel_check is None:
+            return False
+        try:
+            return bool(await cancel_check())
+        except Exception:
+            return False
 
     if api_key:
         chunk_size = 4
         for idx in range(0, len(enriched), chunk_size):
+            if await _is_cancelled():
+                cancelled = True
+                logger.info("Slide AI generation cancelled by client.")
+                break
             chunk = enriched[idx : idx + chunk_size]
-            compact_in = [
-                {
-                    "id": it["record_id"] or f"row_{idx + j}",
-                    "title": it["title"][:120],
-                    "summary": it["summary"][:900],
-                    "company": it["company"][:40],
-                    "date": it["date"][:20],
-                }
-                for j, it in enumerate(chunk)
-            ]
 
             if mode == "preserve":
                 body_rule = (
                     "body_markup 必须完整保留原始 summary 文字内容（不要删减改写事实），"
                     "只在关键主语/结论处用 **加粗** 包裹，在核心数字/突破/时间节点处用 ==标红== 包裹，"
                     "重要且需要强调处可用 **==加粗标红==**；适当按自然段换行（用 \\n 分段）。"
+                )
+            elif use_short_with_imgs:
+                body_rule = (
+                    "body_markup 将新闻精炼为适合大屏 PPT 展示的高密度要点（2~4 段，每段用 \\n 分隔，可用 • 开头）："
+                    "若该条 extra_images >= 1（带副图），请严格控制在 110~150 字以免图文拥挤；"
+                    "若 extra_images == 0（仅主图），控制在 160~220 字。"
+                    "必须使用 **加粗** 突出关键动作与结论，使用 ==标红== 突出最核心数字、型号或里程碑（每页 2~4 处标红，克制有重点）。"
                 )
             else:
                 body_rule = (
@@ -1080,7 +1101,10 @@ async def generate_slides_from_records(
             )
 
             async def _run_chunk(sub_chunk: List[Dict[str, Any]], sub_base: int) -> None:
-                nonlocal used_ai
+                nonlocal used_ai, cancelled
+                if await _is_cancelled():
+                    cancelled = True
+                    return
                 sub_in = [
                     {
                         "id": it["record_id"] or f"row_{sub_base + j}",
@@ -1088,6 +1112,7 @@ async def generate_slides_from_records(
                         "summary": it["summary"][:900],
                         "company": it["company"][:40],
                         "date": it["date"][:20],
+                        "extra_images": max(0, len(it.get("images") or []) - 1),
                     }
                     for j, it in enumerate(sub_chunk)
                 ]
@@ -1164,7 +1189,7 @@ async def generate_slides_from_records(
             "raw_title": it["title"],
         })
 
-    return {"ok": True, "slides": slides, "used_ai": used_ai}
+    return {"ok": True, "slides": slides, "used_ai": used_ai, "cancelled": cancelled}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1427,6 +1452,53 @@ def _set_shape_box(shape, box: List[int]) -> None:
     shape.height = Emu(int(box[3]))
 
 
+def _estimate_text_height_emu(
+    text: str,
+    width_emu: int,
+    font_pt: float,
+    line_mult: float = 1.34,
+    para_gap_mult: float = 0.28,
+    horiz_inset_pt: float = 14.4,
+    vert_inset_pt: float = 7.2,
+) -> int:
+    """估算多段纯文本（去除 ** / == 标记后）在固定宽度与字号下的实际渲染高度（EMU）。"""
+    plain = re.sub(r"(\*\*|==)", "", text or "")
+    lines = [ln.strip() for ln in plain.splitlines() if ln.strip()]
+    if not lines:
+        return int(vert_inset_pt * 12700)
+    w_pt = max(24.0, width_emu / 12700.0 - horiz_inset_pt)
+    cpl = max(3.0, w_pt / max(font_pt * 1.04, 6.0))
+    total_lines = 0
+    for ln in lines:
+        eff_len = sum(1.0 if ord(c) > 127 else 0.58 for c in ln)
+        total_lines += max(1, math.ceil(eff_len / cpl))
+    h_pt = total_lines * font_pt * line_mult + max(0, len(lines) - 1) * (font_pt * para_gap_mult) + vert_inset_pt
+    return int(h_pt * 12700)
+
+
+def _set_shape_font_pt(shape, pt: float, tight_spacing: bool = False) -> None:
+    """仅调整文本框内所有 <a:rPr> 的 sz 字号（可选收紧段间距），绝不改动字体族或渐变/纯色字色。"""
+    if shape is None or not getattr(shape, "has_text_frame", False):
+        return
+    sz_val = str(int(round(pt * 100)))
+    txBody = shape.text_frame._txBody
+    for rpr in txBody.findall(".//" + qn("a:rPr")):
+        rpr.set("sz", sz_val)
+    if tight_spacing:
+        for p in txBody.findall(qn("a:p")):
+            pPr = p.find(qn("a:pPr"))
+            if pPr is None:
+                pPr = etree.Element(qn("a:pPr"))
+                p.insert(0, pPr)
+            for tag in ("a:spcAft", "a:spcBef"):
+                old = pPr.find(qn(tag))
+                if old is not None:
+                    pPr.remove(old)
+            spcAft = etree.SubElement(pPr, qn("a:spcAft"))
+            spcPts = etree.SubElement(spcAft, qn("a:spcPts"))
+            spcPts.set("val", "200")
+
+
 def _estimate_fit_pt(text: str, box_w_emu: int, box_h_emu: int, orig_pt: float, min_pt: float) -> float:
     if not text or box_w_emu <= 0 or box_h_emu <= 0:
         return orig_pt
@@ -1681,6 +1753,7 @@ async def _build_pptx_from_real_template(
     slides_data: List[Dict[str, Any]],
     profile: Dict[str, Any],
     deck_title: str,
+    auto_fit: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """
     基于真实 .pptx 模板的原生母版（SlideLayout）+ 全文档结构渲染：
@@ -1701,8 +1774,10 @@ async def _build_pptx_from_real_template(
     slot_mappings = profile.get("slot_mappings") or {}
     cat_rules = profile.get("category_rules") or {}
     highlight_hex = profile.get("highlight_color") or "#D93025"
-    min_font_pt = float(profile.get("min_font_pt") or 20)
+    min_font_pt = float(profile.get("min_font_pt") or 18)
+    use_auto_fit = bool(profile.get("auto_fit_overflow", True)) if auto_fit is None else bool(auto_fit)
     auto_match_avatar = bool(profile.get("auto_match_avatar", True))
+    warnings: List[Dict[str, Any]] = []
 
     export_mode = profile.get("export_mode") or "keep_inherent"
     keep_slides_raw = sorted({int(x) for x in (profile.get("keep_slides") or []) if 1 <= int(x) <= orig_count})
@@ -1834,35 +1909,74 @@ async def _build_pptx_from_real_template(
             ex_ab = (shape_meta_by_key.get(smap.get("extra_image", "")) or {}).get("abs_box")
             extra_placed_in_slot = _replace_image_in_place(new_slide, ex_sh, extra_paths[0], abs_box=ex_ab)
 
-        # Auto push-down commentary on left card when card_title wraps to 2+ lines (keeps exact template font/size)
+        slide_page_num = s.get("page_num") if s.get("page_num") is not None else (idx + 1)
+        slide_id_str = str(s.get("id") or "")
+
+        # Left card zero-collision safety valve (keeps exact template font family & native size unless overflowing; floor = min_font_pt)
         ct_sh, _ = _get_target_and_layout_ph("card_title")
         cm_sh, _ = _get_target_and_layout_ph("commentary")
         co_sh, _ = _get_target_and_layout_ph("company")
+        dt_sh, _ = _get_target_and_layout_ph("date")
         ct_text = (s.get("card_title") or s.get("headline") or "").strip()
         cm_text = (s.get("commentary") or "").strip()
-        if ct_sh is not None and cm_sh is not None and ct_text and cm_text:
+        co_text = (s.get("company") or "").strip()
+        co_box = _get_shape_box(co_sh, (shape_meta_by_key.get(smap.get("company", "")) or {}).get("abs_box")) if co_sh is not None else None
+        dt_box = _get_shape_box(dt_sh, (shape_meta_by_key.get(smap.get("date", "")) or {}).get("abs_box")) if dt_sh is not None else None
+
+        if use_auto_fit and co_sh is not None and co_text and co_box and dt_box:
+            co_pt = _first_run_pt(co_sh, 23.0)
+            co_avail_h = max(int(Inches(0.32)), dt_box[1] - co_box[1] - int(3.0 * 12700))
+            while co_pt > min_font_pt and _estimate_text_height_emu(co_text, co_box[2], co_pt, line_mult=1.24, vert_inset_pt=4.0) > co_avail_h:
+                co_pt = max(min_font_pt, co_pt - 1.0)
+            if co_pt < _first_run_pt(co_sh, 23.0):
+                _set_shape_font_pt(co_sh, co_pt)
+
+        if ct_sh is not None and ct_text:
             ct_box = _get_shape_box(ct_sh, (shape_meta_by_key.get(smap.get("card_title", "")) or {}).get("abs_box"))
-            cm_box = _get_shape_box(cm_sh, (shape_meta_by_key.get(smap.get("commentary", "")) or {}).get("abs_box"))
             ct_pt = _first_run_pt(ct_sh, 23.0)
             ct_lines = _estimate_wrapped_lines(ct_text, ct_box[2], ct_pt)
-            if ct_lines > 1:
-                needed_ct_h = int((ct_lines * ct_pt * 1.26 + 6.0) * 12700)
-                if needed_ct_h > ct_box[3]:
-                    new_ct_box = [ct_box[0], ct_box[1], ct_box[2], needed_ct_h]
-                    min_cm_top = ct_box[1] + needed_ct_h + int(4.0 * 12700)
-                    max_cm_top = cm_box[1] + max(0, cm_box[3] - int(Inches(0.35)))
-                    if co_sh is not None:
-                        co_box = _get_shape_box(co_sh, (shape_meta_by_key.get(smap.get("company", "")) or {}).get("abs_box"))
-                        max_cm_top = min(max_cm_top, co_box[1] - int(Inches(0.38)))
-                    new_cm_top = min(max_cm_top, max(cm_box[1], min_cm_top))
-                    delta_cm = new_cm_top - cm_box[1]
-                    if delta_cm > 0:
-                        _set_shape_box(ct_sh, new_ct_box)
-                        _set_shape_box(cm_sh, [cm_box[0], new_cm_top, cm_box[2], max(int(Inches(0.35)), cm_box[3] - delta_cm)])
+            if cm_sh is not None and cm_text:
+                cm_box = _get_shape_box(cm_sh, (shape_meta_by_key.get(smap.get("commentary", "")) or {}).get("abs_box"))
+                cm_bottom_limit = (co_box[1] - int(6.0 * 12700)) if co_box else (cm_box[1] + cm_box[3])
+                cm_pt = _first_run_pt(cm_sh, 20.0)
+                if use_auto_fit and ct_lines > 2:
+                    while ct_pt > min_font_pt and _estimate_wrapped_lines(ct_text, ct_box[2], ct_pt) > 2:
+                        ct_pt = max(min_font_pt, ct_pt - 1.0)
+                    if ct_pt < _first_run_pt(ct_sh, 23.0):
+                        _set_shape_font_pt(ct_sh, ct_pt)
+                    ct_lines = _estimate_wrapped_lines(ct_text, ct_box[2], ct_pt)
+                if ct_lines > 1:
+                    needed_ct_h = int((ct_lines * ct_pt * 1.26 + 6.0) * 12700)
+                    if needed_ct_h > ct_box[3]:
+                        _set_shape_box(ct_sh, [ct_box[0], ct_box[1], ct_box[2], needed_ct_h])
+                        new_cm_top = max(cm_box[1], ct_box[1] + needed_ct_h + int(4.0 * 12700))
+                        cm_avail_h = max(int(Inches(0.32)), cm_bottom_limit - new_cm_top)
+                        if use_auto_fit:
+                            while cm_pt > min_font_pt and _estimate_text_height_emu(cm_text, cm_box[2], cm_pt, line_mult=1.26) > cm_avail_h:
+                                cm_pt = max(min_font_pt, cm_pt - 1.0)
+                            if cm_pt < _first_run_pt(cm_sh, 20.0):
+                                _set_shape_font_pt(cm_sh, cm_pt)
+                        _set_shape_box(cm_sh, [cm_box[0], new_cm_top, cm_box[2], cm_avail_h])
+                        if use_auto_fit and _estimate_text_height_emu(cm_text, cm_box[2], cm_pt, line_mult=1.26) > cm_avail_h + int(6.0 * 12700):
+                            warnings.append({
+                                "slide_id": slide_id_str,
+                                "page_num": slide_page_num,
+                                "reason": f"左卡点评较长，在 {int(min_font_pt)}pt 下接近公司名，建议缩短点评",
+                            })
+                elif use_auto_fit:
+                    cm_avail_h = max(int(Inches(0.32)), cm_bottom_limit - cm_box[1])
+                    while cm_pt > min_font_pt and _estimate_text_height_emu(cm_text, cm_box[2], cm_pt, line_mult=1.26) > cm_avail_h:
+                        cm_pt = max(min_font_pt, cm_pt - 1.0)
+                    if cm_pt < _first_run_pt(cm_sh, 20.0):
+                        _set_shape_font_pt(cm_sh, cm_pt)
 
-        # Body slot (auto push-down if headline wraps to 2+ lines so 36pt headline never overlaps body)
+        # Right column zero-collision solver: hybrid headline (1-2 lines lock 36pt; 3+ lines shrink to 30-32pt) + body (floor min_font_pt) + extra images strictly below actual rendered text bottom
         body_sh, body_lph = _get_target_and_layout_ph("body")
         body_ab = list((shape_meta_by_key.get(smap.get("body", "")) or {}).get("abs_box") or [0, 0, 0, 0])
+        slide_bottom = int(prs.slide_height) - int(Inches(0.32))
+        extra_to_show = list(extra_paths) if (extra_paths and not extra_placed_in_slot) else []
+        actual_body_h = 0
+
         if body_sh is not None:
             if body_ab[2] == 0:
                 body_ab = [int(body_sh.left or 0), int(body_sh.top or 0), int(body_sh.width or 0), int(body_sh.height or 0)]
@@ -1870,45 +1984,121 @@ async def _build_pptx_from_real_template(
             hl_text = (s.get("headline") or s.get("card_title") or "").strip()
             if hl_sh is not None and hl_text:
                 hl_box = _get_shape_box(hl_sh, (shape_meta_by_key.get(smap.get("headline", "")) or {}).get("abs_box"))
-                hl_pt = _first_run_pt(hl_sh, 36.0)
+                orig_hl_pt = _first_run_pt(hl_sh, 36.0)
+                hl_pt = orig_hl_pt
                 hl_lines = _estimate_wrapped_lines(hl_text, hl_box[2], hl_pt)
+                if use_auto_fit and hl_lines > 2:
+                    for cand_pt in (34.0, 32.0, 30.0):
+                        if cand_pt >= orig_hl_pt:
+                            continue
+                        hl_pt = cand_pt
+                        hl_lines = _estimate_wrapped_lines(hl_text, hl_box[2], hl_pt)
+                        if hl_lines <= 2:
+                            break
+                    if hl_pt < orig_hl_pt:
+                        _set_shape_font_pt(hl_sh, hl_pt)
                 if hl_lines > 1:
                     needed_hl_h = int((hl_lines * hl_pt * 1.28 + 10.0) * 12700)
                     if needed_hl_h > hl_box[3]:
                         _set_shape_box(hl_sh, [hl_box[0], hl_box[1], hl_box[2], needed_hl_h])
                         min_bd_top = hl_box[1] + needed_hl_h + int(6.0 * 12700)
-                        max_bd_top = int(prs.slide_height) - int(Inches(1.8))
+                        max_bd_top = slide_bottom - int(Inches(1.6))
                         new_bd_top = min(max_bd_top, max(body_ab[1], min_bd_top))
-                        delta_bd = new_bd_top - body_ab[1]
-                        if delta_bd > 0:
+                        if new_bd_top > body_ab[1]:
                             body_ab[1] = new_bd_top
-                            if extra_paths and not extra_placed_in_slot:
-                                body_ab[3] = max(int(Inches(1.5)), body_ab[3] - delta_bd)
-                            else:
-                                body_ab[3] = max(body_ab[3], int(prs.slide_height) - new_bd_top - int(Inches(0.35)))
-                            _set_shape_box(body_sh, body_ab)
+
+            body_text = (s.get("body_markup") or "").strip()
             _replace_text_preserve_format(
                 body_sh,
-                (s.get("body_markup") or "").strip(),
+                body_text,
                 layout_ph=body_lph,
                 is_body=True,
-                allow_shrink=True,
+                allow_shrink=False,
                 highlight_hex=highlight_hex,
                 min_font_pt=min_font_pt,
                 box_override_emu=(body_ab[2], body_ab[3]) if body_ab[2] > 0 else None,
             )
 
-        # Extra supporting images cleanly placed in lower-right open space below body placeholder
-        if extra_paths and not extra_placed_in_slot:
+            orig_bd_pt = _first_run_pt(body_sh, 20.0)
+            chosen_pt = orig_bd_pt
+            tight_sp = False
+            total_avail_h = max(int(Inches(1.2)), slide_bottom - body_ab[1])
+            img_gap = int(Inches(0.14))
+            pref_img_h = int(Inches(1.45))
+            min_img_h = int(Inches(1.10))
+
+            if use_auto_fit:
+                cand_pts: List[float] = []
+                cur_p = orig_bd_pt
+                while cur_p > min_font_pt:
+                    cand_pts.append(round(cur_p, 1))
+                    cur_p = max(min_font_pt, cur_p - 1.0)
+                cand_pts.append(round(min(orig_bd_pt, min_font_pt), 1))
+
+                def _try_fit(max_h: int) -> Tuple[bool, float, bool, int]:
+                    for cp in cand_pts:
+                        eh = _estimate_text_height_emu(body_text, body_ab[2], cp, line_mult=1.34, para_gap_mult=0.28)
+                        if eh <= max_h:
+                            return True, cp, False, eh
+                    # Try slightly tighter line/paragraph spacing at the floor font size
+                    eh_t = _estimate_text_height_emu(body_text, body_ab[2], cand_pts[-1], line_mult=1.24, para_gap_mult=0.14)
+                    return (eh_t <= max_h), cand_pts[-1], True, eh_t
+
+                if extra_to_show:
+                    ok_pref, cp, tsp, eh = _try_fit(max(int(Inches(0.9)), total_avail_h - img_gap - pref_img_h))
+                    if ok_pref:
+                        chosen_pt, tight_sp, actual_body_h = cp, tsp, eh
+                    else:
+                        ok_min, cp, tsp, eh = _try_fit(max(int(Inches(0.9)), total_avail_h - img_gap - min_img_h))
+                        if ok_min:
+                            chosen_pt, tight_sp, actual_body_h = cp, tsp, eh
+                        else:
+                            # Cannot fit extra images without overlapping text at min_font_pt -> drop extra images first to protect text
+                            dropped_cnt = len(extra_to_show)
+                            extra_to_show = []
+                            warnings.append({
+                                "slide_id": slide_id_str,
+                                "page_num": slide_page_num,
+                                "reason": f"正文在 {int(min_font_pt)}pt 下占用较高，已自动隐藏 {dropped_cnt} 张副图以防压字",
+                            })
+                            ok_txt, cp, tsp, eh = _try_fit(total_avail_h)
+                            chosen_pt, tight_sp, actual_body_h = cp, tsp, eh
+                            if not ok_txt:
+                                warnings.append({
+                                    "slide_id": slide_id_str,
+                                    "page_num": slide_page_num,
+                                    "reason": f"正文在 {int(min_font_pt)}pt 下仍可能超出底边，建议单页 AI 精炼",
+                                })
+                else:
+                    ok_txt, cp, tsp, eh = _try_fit(total_avail_h)
+                    chosen_pt, tight_sp, actual_body_h = cp, tsp, eh
+                    if not ok_txt:
+                        warnings.append({
+                            "slide_id": slide_id_str,
+                            "page_num": slide_page_num,
+                            "reason": f"正文较长，在 {int(min_font_pt)}pt 下仍可能超出底边，建议单页 AI 精炼",
+                        })
+
+                if chosen_pt < orig_bd_pt or tight_sp:
+                    _set_shape_font_pt(body_sh, chosen_pt, tight_spacing=tight_sp)
+            else:
+                actual_body_h = _estimate_text_height_emu(body_text, body_ab[2], orig_bd_pt)
+
+            body_ab[3] = min(total_avail_h, max(int(Inches(0.8)), actual_body_h))
+            _set_shape_box(body_sh, body_ab)
+
+        # Extra supporting images strictly placed below the ACTUAL rendered body text bottom (never overlapping text!)
+        if extra_to_show:
             row_l = body_ab[0] if body_ab[0] > 0 else int(prs.slide_width * 0.323)
             row_w = body_ab[2] if body_ab[2] > 0 else int(prs.slide_width * 0.65)
-            row_t = (body_ab[1] + body_ab[3] + int(Inches(0.10))) if body_ab[1] > 0 else int(prs.slide_height * 0.64)
-            avail_h = int(prs.slide_height) - row_t - int(Inches(0.28))
-            if avail_h >= int(Inches(1.1)):
-                n_ex = len(extra_paths)
+            row_t = (body_ab[1] + max(actual_body_h, int(Inches(0.6))) + int(Inches(0.14))) if body_ab[1] > 0 else int(prs.slide_height * 0.64)
+            avail_h = slide_bottom - row_t
+            if avail_h >= int(Inches(1.05)):
+                avail_h = min(avail_h, int(Inches(2.65)))
+                n_ex = len(extra_to_show)
                 gap = int(Inches(0.16))
                 slot_w = max(int(Inches(1.2)), (row_w - gap * (n_ex - 1)) // n_ex)
-                for ei, ep in enumerate(extra_paths):
+                for ei, ep in enumerate(extra_to_show):
                     fitted_ex = _prepare_fitted_image_bytes(ep, slot_w / 914400.0, avail_h / 914400.0, cover=True)
                     if fitted_ex:
                         new_slide.shapes.add_picture(
@@ -1964,16 +2154,21 @@ async def _build_pptx_from_real_template(
         "slide_count": len(prs.slides),
         "size_mb": round(os.path.getsize(out_path) / (1024 * 1024), 2),
         "download_url": f"/api/slides/download/{file_id}?name={safe_title}.pptx",
+        "warnings": warnings,
     }
 
 
-async def build_pptx(slides_data: List[Dict[str, Any]], deck_title: str = "NewsSlides") -> Dict[str, Any]:
+async def build_pptx(
+    slides_data: List[Dict[str, Any]],
+    deck_title: str = "NewsSlides",
+    auto_fit: Optional[bool] = None,
+) -> Dict[str, Any]:
     if not slides_data:
         raise RuntimeError("请先至少添加 1 页幻灯片")
     _ensure_dirs()
     profile = load_profile()
     if has_active_template():
-        return await _build_pptx_from_real_template(slides_data, profile, deck_title)
+        return await _build_pptx_from_real_template(slides_data, profile, deck_title, auto_fit=auto_fit)
 
     # Generic fallback when no .pptx template has been uploaded yet
     accent = _hex_to_rgb(profile.get("accent_color", "#1D6FE2"), (29, 111, 226))

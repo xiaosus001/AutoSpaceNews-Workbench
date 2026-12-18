@@ -353,10 +353,18 @@ export interface SlidesProfile {
   insert_after_slide?: number
   keep_middle_slides?: boolean
   auto_match_avatar?: boolean
+  auto_fit_overflow?: boolean
+  shorten_when_extra_images?: boolean
   slot_mappings?: Record<string, Record<string, string>>
   category_order?: string[]
   category_rules?: Record<string, SlideCategoryRule>
   learned_deck?: LearnedDeckStructure
+}
+
+export interface SlideLayoutWarning {
+  slide_id: string
+  page_num: number
+  reason: string
 }
 
 export interface BitableAttachment {

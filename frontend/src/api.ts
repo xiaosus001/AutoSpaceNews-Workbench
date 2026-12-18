@@ -276,18 +276,23 @@ export const api = {
       field_mapping: SlideFieldMapping
       profile: SlidesProfile
     }>(`/api/slides/records?limit=${limit}`),
-  generateSlidesDrafts: (payload: {
-    records: BitableRecord[]
-    field_mapping: SlideFieldMapping
-    mode: 'condense' | 'preserve'
-    start_page: number
-    section_label?: string
-  }) =>
-    req<{ ok: boolean; slides: SlideDraft[]; used_ai: boolean }>('/api/slides/generate', {
+  generateSlidesDrafts: (
+    payload: {
+      records: BitableRecord[]
+      field_mapping: SlideFieldMapping
+      mode: 'condense' | 'preserve'
+      start_page: number
+      section_label?: string
+      shorten_when_extra_images?: boolean
+    },
+    signal?: AbortSignal,
+  ) =>
+    req<{ ok: boolean; slides: SlideDraft[]; used_ai: boolean; cancelled?: boolean }>('/api/slides/generate', {
       method: 'POST',
       body: JSON.stringify(payload),
+      signal,
     }),
-  exportSlidesPptx: (payload: { slides: SlideDraft[]; title: string }) =>
+  exportSlidesPptx: (payload: { slides: SlideDraft[]; title: string; auto_fit_overflow?: boolean }) =>
     req<{
       ok: boolean
       used_real_template?: boolean
@@ -295,6 +300,7 @@ export const api = {
       filename: string
       slide_count: number
       download_url: string
+      warnings?: { slide_id: string; page_num: number; reason: string }[]
     }>('/api/slides/export', {
       method: 'POST',
       body: JSON.stringify(payload),

@@ -826,7 +826,7 @@ async def api_slides_image_upload(file: UploadFile = File(...)):
 
 
 @app.post("/api/slides/generate")
-async def api_slides_generate(data: dict):
+async def api_slides_generate(request: Request, data: dict):
     import asn_slides
     try:
         records = data.get("records") or []
@@ -834,12 +834,15 @@ async def api_slides_generate(data: dict):
         mode = data.get("mode", "condense")
         start_page = int(data.get("start_page") or 1)
         section_label = (data.get("section_label") or "").strip()
+        shorten_extra = data.get("shorten_when_extra_images")
         res = await asn_slides.generate_slides_from_records(
             records=records,
             mapping=mapping,
             mode=mode,
             start_page=start_page,
             section_label=section_label,
+            shorten_when_extra_images=shorten_extra,
+            cancel_check=request.is_disconnected,
         )
         return JSONResponse(content=res)
     except Exception as e:
@@ -852,7 +855,8 @@ async def api_slides_export(data: dict):
     try:
         slides_data = data.get("slides") or []
         deck_title = (data.get("title") or "NewsSlides").strip()
-        res = await asn_slides.build_pptx(slides_data, deck_title=deck_title)
+        auto_fit = data.get("auto_fit_overflow")
+        res = await asn_slides.build_pptx(slides_data, deck_title=deck_title, auto_fit=auto_fit)
         return JSONResponse(content={
             "ok": True,
             "used_real_template": bool(res.get("used_real_template")),
@@ -860,6 +864,7 @@ async def api_slides_export(data: dict):
             "filename": res["filename"],
             "slide_count": res["slide_count"],
             "download_url": res["download_url"],
+            "warnings": res.get("warnings") or [],
         })
     except Exception as e:
         return JSONResponse(status_code=400, content={"ok": False, "message": str(e)})
