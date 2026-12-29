@@ -93,8 +93,14 @@ async def _fetch_single_feed(
             raise last_err or RuntimeError("empty response")
 
         feed = feedparser.parse(resp.text)
+        # Sort entries newest-first before slicing so relevance-sorted feeds (e.g. Google News) never drop today's breaking news
+        sorted_entries = sorted(
+            feed.entries or [],
+            key=lambda e: _parse_entry_time(e),
+            reverse=True,
+        )
 
-        for entry in feed.entries[:30]:
+        for entry in sorted_entries[:40]:
             title = html.unescape(html.unescape((entry.get("title") or "").strip())).replace("\xa0", " ").strip()
             if not title:
                 continue
