@@ -67,7 +67,7 @@ _MUST_SPACE_KEYWORDS = (
     "astronaut", "cosmonaut", "taikonaut", "iss", "tiangong", "space station", "capsule",
     "booster", "payload", "spacecraft", "spaceflight", "constellation", "reentry",
     "probe", "lander", "rover", "voyager", "webb", "jwst", "hubble", "space force",
-    "fcc", "faa", "lunalink", "starmind", "orbital data center", "direct-to-cell",
+    "fcc", "faa", "lunarlink", "lunalink", "月链", "starmind", "orbital data center", "direct-to-cell",
     "航天", "火箭", "发射", "卫星", "轨道", "空间站", "星舰", "星链", "猎鹰", "长征",
     "天宫", "神舟", "天舟", "嫦娥", "天问", "探月", "探火", "载人", "深空", "商业航天",
     "蓝箭", "朱雀", "星际荣耀", "力箭", "天兵", "星河动力", "快舟", "捷龙", "千帆星座",
