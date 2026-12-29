@@ -15,9 +15,9 @@ import asn_db as db
 logger = logging.getLogger(__name__)
 
 _ENDPOINTS = [
-    ("https://api.spaceflightnewsapi.net/v4/articles/", 50),
-    ("https://api.spaceflightnewsapi.net/v4/blogs/", 20),
-    ("https://api.spaceflightnewsapi.net/v4/reports/", 15),
+    ("https://api.spaceflightnewsapi.net/v4/articles/", 100),
+    ("https://api.spaceflightnewsapi.net/v4/blogs/", 30),
+    ("https://api.spaceflightnewsapi.net/v4/reports/", 20),
 ]
 
 
@@ -75,7 +75,7 @@ async def fetch() -> List[Dict]:
         return []
     src_id = sources[0]["id"]
 
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+    since = (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%S")
     articles: List[Dict] = []
     seen_urls = set()
 

@@ -509,7 +509,9 @@ DEFAULT_SOURCES: List[Dict[str, Any]] = [
     {"id": "rss_gnews_cn_launch", "channel_id": "space", "name": "中国发射场动态专题", "source_type": "rss", "url": "https://news.google.com/rss/search?q=%E7%81%AB%E7%AE%AD%E5%8F%91%E5%B0%84+OR+%E6%96%87%E6%98%8C%E5%8F%91%E5%B0%84+OR+%E9%85%92%E6%B3%89%E5%8F%91%E5%B0%84&hl=zh-CN&gl=CN&ceid=CN:zh-Hans", "category": "中文航天", "lang": "zh", "enabled": 1},
     {"id": "api_sina_space", "channel_id": "space", "name": "新浪科技航天", "source_type": "sina", "url": "https://feed.mix.sina.com.cn/api/roll/get", "category": "中文航天", "lang": "zh", "enabled": 1},
 
-    # --- 政策、轨道态势与国防太空（5 源） ---
+    # --- 政策、轨道态势与国防太空（7 源） ---
+    {"id": "rss_gnews_fcc_faa", "channel_id": "space", "name": "Google News FCC/FAA 太空监管", "source_type": "rss", "url": "https://news.google.com/rss/search?q=(FCC+OR+FAA)+(SpaceX+OR+Starlink+OR+Starship+OR+satellite+OR+lunar+OR+LunaLink)+when:14d&hl=en-US&gl=US&ceid=US:en", "category": "政策追踪", "lang": "en", "enabled": 1},
+    {"id": "rss_gnews_lunar_deep", "channel_id": "space", "name": "Google News 探月与深空专题", "source_type": "rss", "url": "https://news.google.com/rss/search?q=(Artemis+OR+lunar+OR+LunaLink+OR+Moon)+(NASA+OR+SpaceX+OR+ESA)+when:14d&hl=en-US&gl=US&ceid=US:en", "category": "深空科学", "lang": "en", "enabled": 1},
     {"id": "rss_spacepolicy", "channel_id": "space", "name": "Space Policy Online", "source_type": "rss", "url": "https://spacepolicyonline.com/feed/", "category": "政策追踪", "lang": "en", "enabled": 1},
     {"id": "rss_keeptrack", "channel_id": "space", "name": "KeepTrack.Space", "source_type": "rss", "url": "https://keeptrack.space/rss.xml", "category": "轨道态势", "lang": "en", "enabled": 1},
     {"id": "rss_defensescoop", "channel_id": "space", "name": "DefenseScoop", "source_type": "rss", "url": "https://defensescoop.com/feed/", "category": "国防太空", "lang": "en", "enabled": 1},

@@ -67,6 +67,7 @@ _MUST_SPACE_KEYWORDS = (
     "astronaut", "cosmonaut", "taikonaut", "iss", "tiangong", "space station", "capsule",
     "booster", "payload", "spacecraft", "spaceflight", "constellation", "reentry",
     "probe", "lander", "rover", "voyager", "webb", "jwst", "hubble", "space force",
+    "fcc", "faa", "lunalink", "starmind", "orbital data center", "direct-to-cell",
     "航天", "火箭", "发射", "卫星", "轨道", "空间站", "星舰", "星链", "猎鹰", "长征",
     "天宫", "神舟", "天舟", "嫦娥", "天问", "探月", "探火", "载人", "深空", "商业航天",
     "蓝箭", "朱雀", "星际荣耀", "力箭", "天兵", "星河动力", "快舟", "捷龙", "千帆星座",
@@ -183,20 +184,29 @@ async def _call_llm(
     temperature: float = 0.2,
     max_tokens: int = 4096,
     json_mode: bool = False,
+    disable_thinking: bool = True,
 ) -> Tuple[str, Dict[str, int]]:
     ai_cfg = config.get_ai_config()
     api_key = config.get_api_key()
     if not api_key:
         raise RuntimeError("未配置 AI API 密钥")
 
+    model_name = ai_cfg.get("model") or config.DEEPSEEK_MODEL
+    base_url = ai_cfg.get("base_url", "") or config.DEEPSEEK_BASE_URL
     payload: Dict[str, Any] = {
-        "model": ai_cfg.get("model") or config.DEEPSEEK_MODEL,
+        "model": model_name,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
+    # DeepSeek v4/flash models default to chain-of-thought reasoning which wastes 80%+ output tokens
+    # and can exhaust max_tokens leaving content="". Explicitly disable thinking for fast structured tasks.
+    sent_thinking = False
+    if disable_thinking and "deepseek" in base_url.lower() and "reasoner" not in model_name.lower():
+        payload["thinking"] = {"type": "disabled"}
+        sent_thinking = True
 
     kwargs = config.get_httpx_kwargs(timeout=120.0)
     kwargs["headers"] = {
@@ -205,18 +215,139 @@ async def _call_llm(
         "Content-Type": "application/json",
     }
 
+    endpoint = _chat_endpoint(base_url)
     async with httpx.AsyncClient(**kwargs) as client:
-        resp = await client.post(_chat_endpoint(ai_cfg.get("base_url", "")), json=payload)
+        resp = await client.post(endpoint, json=payload)
+        if resp.status_code == 400 and sent_thinking:
+            payload.pop("thinking", None)
+            resp = await client.post(endpoint, json=payload)
         resp.raise_for_status()
         data = resp.json()
 
     usage = data.get("usage") or {}
-    content = data["choices"][0]["message"]["content"]
+    content = data["choices"][0]["message"].get("content") or ""
     return content, {
         "input_tokens": int(usage.get("prompt_tokens", 0)),
         "output_tokens": int(usage.get("completion_tokens", 0)),
         "cache_hit_tokens": int(usage.get("prompt_cache_hit_tokens", 0)),
     }
+
+
+def _needs_zh_translation(title: str, summary: str = "") -> bool:
+    t = (title or "").strip()
+    s = (summary or "").strip()
+    t_cjk = sum(1 for ch in t if "\u4e00" <= ch <= "\u9fff")
+    t_ascii = sum(1 for ch in t if ch.isascii() and ch.isalpha())
+    if t and t_cjk < 3 and t_ascii >= 6:
+        return True
+    s_cjk = sum(1 for ch in s if "\u4e00" <= ch <= "\u9fff")
+    s_ascii = sum(1 for ch in s if ch.isascii() and ch.isalpha())
+    if s and s_cjk < 3 and s_ascii >= 25:
+        return True
+    return False
+
+
+_LOW_LIMIT_TR_SYS = (
+    "你是航天快讯极速译员。将英文航天新闻批量译为简洁中文标题（保留SpaceX/Starship/Starlink/NASA/ESA/FCC/FAA等专名）"
+    '和80~110字中文概略。只返回严格JSON（双引号请转义）：{"r":[[编号,"中文标题","中文概略"]]}'
+)
+
+
+async def _translate_en_items_concurrent(
+    items: List[Dict[str, Any]],
+    indices: List[int],
+    concurrency: int = 4,
+    batch_sz: int = 12,
+    check_cancel: bool = True,
+) -> Dict[str, int]:
+    """并发批量 EN->ZH 翻译，关闭思维链，遇到异常/截断自动二分重试（12->6->3->1），杜绝整批漏译。"""
+    total_usage = {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+    if not indices:
+        return total_usage
+
+    cancel_ev = None
+    if check_cancel:
+        try:
+            from asn_scheduler import get_cancel_event
+            cancel_ev = get_cancel_event()
+        except Exception:
+            cancel_ev = None
+
+    sem = asyncio.Semaphore(max(1, min(6, concurrency)))
+
+    async def _run_sub(sub_idxs: List[int]) -> Dict[str, int]:
+        u_acc = {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
+        if not sub_idxs or (cancel_ev and cancel_ev.is_set()):
+            return u_acc
+        lines = []
+        for j, oi in enumerate(sub_idxs):
+            it = items[oi]
+            title_src = (it.get("title") or it.get("title_zh") or "")[:140].replace("\n", " ")
+            snippet = (it.get("content") or it.get("content_raw") or it.get("summary") or "")[:240].replace("\n", " ")
+            lines.append(f"[{j}] {title_src} || {snippet}")
+        try:
+            async with sem:
+                if cancel_ev and cancel_ev.is_set():
+                    return u_acc
+                raw_tr, u_tr = await _call_llm(
+                    [
+                        {"role": "system", "content": _LOW_LIMIT_TR_SYS},
+                        {"role": "user", "content": "\n".join(lines)},
+                    ],
+                    temperature=0.2,
+                    max_tokens=3200,
+                    json_mode=True,
+                    disable_thinking=True,
+                )
+            for k in u_acc:
+                u_acc[k] += int(u_tr.get(k, 0))
+            cleaned = _strip_markdown_code_block(raw_tr)
+            if cleaned and not cleaned.startswith("{"):
+                si, ei = cleaned.find("{"), cleaned.rfind("}")
+                if si >= 0 and ei > si:
+                    cleaned = cleaned[si:ei + 1]
+            parsed_tr = json.loads(cleaned)
+            rows_tr = parsed_tr.get("r", parsed_tr.get("results", [])) if isinstance(parsed_tr, dict) else parsed_tr
+            if not isinstance(rows_tr, list) or not rows_tr:
+                raise ValueError("empty translation list")
+            applied = 0
+            for row in rows_tr:
+                if isinstance(row, list) and len(row) >= 2:
+                    try:
+                        j = int(row[0])
+                    except Exception:
+                        continue
+                    if 0 <= j < len(sub_idxs):
+                        target = items[sub_idxs[j]]
+                        tz = _clean_unicode(str(row[1])).strip()
+                        if tz:
+                            target["title_zh"] = tz
+                            applied += 1
+                        if len(row) >= 3:
+                            sm = _clean_unicode(str(row[2])).strip()
+                            if sm:
+                                target["summary"] = sm[:config.SUMMARY_MAX_LENGTH]
+            if applied == 0:
+                raise ValueError("zero items applied")
+            return u_acc
+        except Exception as e:
+            if len(sub_idxs) > 1 and not (cancel_ev and cancel_ev.is_set()):
+                mid = len(sub_idxs) // 2
+                logger.warning(f"EN->ZH batch ({len(sub_idxs)} items) failed ({e}), splitting and retrying...")
+                u1 = await _run_sub(sub_idxs[:mid])
+                u2 = await _run_sub(sub_idxs[mid:])
+                for k in u_acc:
+                    u_acc[k] += u1[k] + u2[k]
+                return u_acc
+            logger.warning(f"EN->ZH single item failed, kept raw: {e}")
+            return u_acc
+
+    batches = [indices[i : i + batch_sz] for i in range(0, len(indices), batch_sz)]
+    results = await asyncio.gather(*[_run_sub(b) for b in batches])
+    for u in results:
+        for k in total_usage:
+            total_usage[k] += u[k]
+    return total_usage
 
 
 async def process_articles(
@@ -275,8 +406,7 @@ async def process_articles(
             }
             out.append(item)
             # Detect foreign non-Chinese articles needing lightweight Chinese translation
-            cjk_cnt = sum(1 for ch in title if "\u4e00" <= ch <= "\u9fff")
-            if a.get("lang") != "zh" and cjk_cnt < 3:
+            if a.get("lang") != "zh" and _needs_zh_translation(title, item["summary"]):
                 en_indices.append(len(out) - 1)
 
         total_in = total_out = total_cache = 0
@@ -284,48 +414,16 @@ async def process_articles(
         today_cny = float(budget_state.get("today_cost_cny") or 0.0)
         can_translate = config.has_api_key() and (limit_cny <= 0 or today_cny < limit_cny)
         if en_indices and can_translate:
-            tr_sys = (
-                "你是航天快讯极速译员。将英文航天新闻批量译为简洁中文标题（保留SpaceX/Starship/Starlink/NASA/ESA等专名）"
-                "和80~110字中文概略。只返回严格JSON：{\"r\":[[编号,\"中文标题\",\"中文概略\"]]}"
+            tr_usage = await _translate_en_items_concurrent(
+                out,
+                en_indices,
+                concurrency=int(ai_cfg.get("concurrency") or 4),
+                batch_sz=12,
+                check_cancel=True,
             )
-            batch_sz = 12
-            for b_start in range(0, len(en_indices), batch_sz):
-                sub_idxs = en_indices[b_start : b_start + batch_sz]
-                lines = []
-                for j, oi in enumerate(sub_idxs):
-                    it = out[oi]
-                    snippet = (it.get("content") or it.get("summary") or "")[:220].replace("\n", " ")
-                    lines.append(f"[{j}] {it.get('title', '')[:120]} || {snippet}")
-                try:
-                    raw_tr, u_tr = await _call_llm(
-                        [
-                            {"role": "system", "content": tr_sys},
-                            {"role": "user", "content": "\n".join(lines)},
-                        ],
-                        temperature=0.2,
-                        max_tokens=3600,
-                        json_mode=True,
-                    )
-                    total_in += u_tr["input_tokens"]
-                    total_out += u_tr["output_tokens"]
-                    total_cache += u_tr.get("cache_hit_tokens", 0)
-                    parsed_tr = json.loads(_strip_markdown_code_block(raw_tr))
-                    rows_tr = parsed_tr.get("r", parsed_tr.get("results", [])) if isinstance(parsed_tr, dict) else parsed_tr
-                    if isinstance(rows_tr, list):
-                        for row in rows_tr:
-                            if isinstance(row, list) and len(row) >= 2:
-                                try:
-                                    j = int(row[0])
-                                except Exception:
-                                    continue
-                                if 0 <= j < len(sub_idxs):
-                                    target = out[sub_idxs[j]]
-                                    if str(row[1]).strip():
-                                        target["title_zh"] = str(row[1]).strip()
-                                    if len(row) >= 3 and str(row[2]).strip():
-                                        target["summary"] = str(row[2]).strip()[:config.SUMMARY_MAX_LENGTH]
-                except Exception as e:
-                    logger.warning(f"Low-limit EN->ZH translation batch failed, kept raw: {e}")
+            total_in = tr_usage["input_tokens"]
+            total_out = tr_usage["output_tokens"]
+            total_cache = tr_usage["cache_hit_tokens"]
 
         logger.info(
             f"Low-limit ingest ({filter_mode}): {len(out)} kept ({len(en_indices)} EN translated), "
@@ -491,52 +589,36 @@ async def process_articles(
 _TRANSLATE_SYSTEM_PROMPT = """译英文新闻标题为简洁中文(留SpaceX/Starlink/NASA等原名)。返回JSON：{"r":[[编号,"中文标题"]]}"""
 
 
-async def translate_missing_titles(stories: list) -> tuple:
+async def translate_missing_titles(stories: list, max_items: int = 120) -> tuple:
+    """补翻漏译的英文标题与摘要（low_limit 与 high_auto 均生效，受每日费用熔断保护）。"""
     budget_state = token_tracker.check_and_enforce_daily_budget()
-    if budget_state.get("effective_mode", "low_limit") == "low_limit" or not config.has_api_key():
+    limit_cny = float(budget_state.get("daily_cost_limit_cny") or 0.0)
+    today_cny = float(budget_state.get("today_cost_cny") or 0.0)
+    if not config.has_api_key() or (limit_cny > 0 and today_cny >= limit_cny):
         return stories, {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
-    missing = []
+
+    missing_indices: List[int] = []
     for i, story in enumerate(stories):
-        if not story.get("title_zh"):
-            title = story.get("title", "")
-            if title and any(c.isascii() and c.isalpha() for c in title):
-                missing.append((i, title))
-    if not missing:
+        tz = (story.get("title_zh") or story.get("title") or "").strip()
+        sm = (story.get("summary") or "").strip()
+        if _needs_zh_translation(tz, sm):
+            missing_indices.append(i)
+            if len(missing_indices) >= max_items:
+                break
+
+    if not missing_indices:
         return stories, {"input_tokens": 0, "output_tokens": 0, "cache_hit_tokens": 0}
 
-    total_in, total_out, total_cache = 0, 0, 0
-    batch_size = 40
-    for start in range(0, len(missing), batch_size):
-        batch = missing[start:start + batch_size]
-        titles_text = "\n".join(f"[{j}]{t}" for j, (_, t) in enumerate(batch))
-        try:
-            raw, usage = await _call_llm(
-                [
-                    {"role": "system", "content": _TRANSLATE_SYSTEM_PROMPT},
-                    {"role": "user", "content": titles_text},
-                ],
-                temperature=0.2,
-                max_tokens=2048,
-                json_mode=True,
-            )
-            total_in += usage["input_tokens"]
-            total_out += usage["output_tokens"]
-            total_cache += usage.get("cache_hit_tokens", 0)
-            parsed = json.loads(_strip_markdown_code_block(raw))
-            rows = parsed.get("r", parsed.get("results", [])) if isinstance(parsed, dict) else parsed
-            for row in rows:
-                if isinstance(row, list) and len(row) >= 2:
-                    idx, tz = row[0], _clean_unicode(row[1])
-                elif isinstance(row, dict):
-                    idx, tz = row.get("i", -1), _clean_unicode(row.get("tz", ""))
-                else:
-                    continue
-                if isinstance(idx, int) and 0 <= idx < len(batch) and tz:
-                    stories[batch[idx][0]]["title_zh"] = tz
-        except Exception as e:
-            logger.error(f"Translate batch error: {e}")
-
-    return stories, {"input_tokens": total_in, "output_tokens": total_out, "cache_hit_tokens": total_cache}
+    ai_cfg = config.get_ai_config()
+    usage = await _translate_en_items_concurrent(
+        stories,
+        missing_indices,
+        concurrency=int(ai_cfg.get("concurrency") or 4),
+        batch_sz=12,
+        check_cancel=True,
+    )
+    logger.info(f"Backfill translated {len(missing_indices)} missing EN stories ({usage['input_tokens']}in/{usage['output_tokens']}out)")
+    return stories, usage
 
 
 # ============================================================
