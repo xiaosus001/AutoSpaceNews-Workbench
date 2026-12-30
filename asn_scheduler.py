@@ -150,6 +150,8 @@ async def run_update(operation_type: str = "auto_refresh"):
             _duration_seconds = time.time() - _start_ts
             return
 
+        await asn_rss.resolve_google_news_articles(new_articles, concurrency=4, max_resolve=80)
+
         _stage = "ai_processing"
         channels_map = {c["id"]: c for c in db.list_channels()}
         grouped: Dict[str, List[Dict]] = {}

@@ -3,12 +3,14 @@ ASN 2.0 - RSS/Atom 数据源抓取器
 从 SQLite 动态读取启用的 RSS 源，并发抓取、提取文章配图并记录源健康状态。
 """
 import asyncio
+import base64
 import html
+import json
 import logging
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import feedparser
 import httpx
@@ -20,6 +22,105 @@ from asn_fetchers.asn_media import extract_rss_images, validate_public_url
 logger = logging.getLogger(__name__)
 
 _RATE_SENSITIVE_HOSTS = ("nasa.gov", "news.google.com", "rsshub.app")
+_GNEWS_URL_CACHE: Dict[str, str] = {}
+
+
+def _is_google_news_article_url(url: str) -> bool:
+    return bool(url and "news.google.com/" in url and "/articles/" in url)
+
+
+def _decode_gnews_offline(token: str) -> Optional[str]:
+    """尝试纯本地 Base64 解码旧版 Google News 包装链接（0 网络请求）。"""
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        raw = base64.urlsafe_b64decode(padded)
+        m_http = re.search(rb"https?://[^\x00-\x20\x7f-\xff\"'<>]+", raw)
+        if m_http:
+            decoded = m_http.group(0).decode("utf-8", errors="ignore").strip()
+            if decoded.startswith(("http://", "https://")) and "news.google.com" not in decoded:
+                return decoded
+    except Exception:
+        pass
+    return None
+
+
+async def resolve_google_news_url(client: httpx.AsyncClient, url: str) -> str:
+    """将 Google News RSS 包装链接还原为原始媒体文章 URL；失败时原样返回。"""
+    if not _is_google_news_article_url(url):
+        return url
+    m = re.search(r"/articles/([^?/#]+)", url)
+    if not m:
+        return url
+    token = m.group(1)
+    if token in _GNEWS_URL_CACHE:
+        return _GNEWS_URL_CACHE[token]
+
+    offline = _decode_gnews_offline(token)
+    if offline:
+        _GNEWS_URL_CACHE[token] = offline
+        return offline
+
+    try:
+        page_resp = await client.get(f"https://news.google.com/articles/{token}")
+        sg_m = re.search(r'data-n-a-sg="([^"]+)"', page_resp.text)
+        ts_m = re.search(r'data-n-a-ts="([^"]+)"', page_resp.text)
+        if not sg_m or not ts_m:
+            return url
+        sg, ts = sg_m.group(1), ts_m.group(1)
+        inner = json.dumps([
+            "garturlreq",
+            [["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1, None, None, None, None, None, 0, 1],
+             "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0],
+            token,
+            int(ts),
+            sg,
+        ])
+        f_req = json.dumps([[["Fbv4je", inner, None, "generic"]]])
+        r2 = await client.post(
+            "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+            headers={"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
+            content="f.req=" + quote(f_req),
+        )
+        m_res = re.search(r'\["garturlres","(https?://[^"]+)"', r2.text.replace('\\"', '"'))
+        if m_res:
+            resolved = m_res.group(1).replace("\\u003d", "=").replace("\\u0026", "&").strip()
+            if resolved.startswith(("http://", "https://")) and "news.google.com" not in resolved:
+                _GNEWS_URL_CACHE[token] = resolved
+                return resolved
+    except Exception as e:
+        logger.debug(f"Google News URL resolve skipped ({token[:16]}...): {e}")
+    return url
+
+
+async def resolve_google_news_articles(
+    articles: List[Dict[str, Any]],
+    concurrency: int = 4,
+    max_resolve: int = 80,
+) -> int:
+    """并发批量还原新增文章列表中的 Google News 包装链接为原始媒体 URL。"""
+    targets = [a for a in articles if _is_google_news_article_url(a.get("url", ""))][:max_resolve]
+    if not targets:
+        return 0
+
+    sem = asyncio.Semaphore(max(1, min(6, concurrency)))
+    resolved_cnt = 0
+
+    async with httpx.AsyncClient(**config.get_httpx_kwargs(timeout=12.0)) as client:
+        async def _one(art: Dict[str, Any]) -> None:
+            nonlocal resolved_cnt
+            orig = art.get("url", "")
+            async with sem:
+                real = await resolve_google_news_url(client, orig)
+                await asyncio.sleep(0.15)
+            if real and real != orig:
+                art["url"] = real
+                resolved_cnt += 1
+
+        await asyncio.gather(*[_one(a) for a in targets], return_exceptions=True)
+
+    if resolved_cnt:
+        logger.info(f"Google News URL resolver: decoded {resolved_cnt}/{len(targets)} original media links")
+    return resolved_cnt
 
 
 def _parse_entry_time(entry) -> str:
